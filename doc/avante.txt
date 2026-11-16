@@ -679,6 +679,14 @@ M.get_provider_config({provider_name})       *avante-config.get_provider_config*
         (AvanteSupportedProvider)
 
 
+M.render_markdown_avante_config()  *avante-config.render_markdown_avante_config*
+    Returns the avante custom config for render-markdown.nvim
+    Pass the returned table to render-markdown setup function
+
+    Returns: ~
+        (table)
+
+
 ==============================================================================
 Avante API                                                          *avante-api*
 
