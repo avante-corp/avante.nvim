@@ -74,3 +74,44 @@ describe("web_search_outcrawl", function()
     )
   end)
 end)
+describe("web_search_parallel", function()
+  it("posts the query as the objective and joins excerpts into a snippet", function()
+    Config.setup()
+    local parse = stub(Utils.environment, "parse", function() return "test-key" end)
+    local request = stub(
+      Curl,
+      "post",
+      function(url, opts)
+        opts.callback({
+          status = 200,
+          body = vim.json.encode({
+            search_id = "search_test",
+            results = {
+              {
+                url = "https://neovim.io/",
+                title = "Neovim",
+                excerpts = { "Vim-based editor", "hyperextensible" },
+              },
+            },
+          }),
+        })
+      end
+    )
+
+    local result
+    WebSearch.web_search_parallel.func({ query = "neovim" }, { on_complete = function(r) result = r end })
+
+    local url, opts = unpack(request.calls[1].refs)
+    local body = vim.json.decode(opts.body)
+    parse:revert()
+    request:revert()
+    assert.is_true(vim.wait(1000, function() return result ~= nil end), "web search did not complete")
+    assert.equals("https://api.parallel.ai/v1beta/search", url)
+    assert.equals("test-key", opts.headers["x-api-key"])
+    assert.are.same({ objective = "neovim", processor = "base", max_results = 10, max_chars_per_result = 1000 }, body)
+    assert.are.same(
+      { { title = "Neovim", url = "https://neovim.io/", snippet = "Vim-based editor hyperextensible" } },
+      vim.json.decode(result)
+    )
+  end)
+end)
