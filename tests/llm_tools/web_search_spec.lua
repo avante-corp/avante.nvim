@@ -106,12 +106,46 @@ describe("web_search_parallel", function()
     parse:revert()
     request:revert()
     assert.is_true(vim.wait(1000, function() return result ~= nil end), "web search did not complete")
-    assert.equals("https://api.parallel.ai/v1beta/search", url)
+    assert.equals("https://api.parallel.ai/v1/search", url)
     assert.equals("test-key", opts.headers["x-api-key"])
-    assert.are.same({ objective = "neovim", processor = "base", max_results = 10, max_chars_per_result = 1000 }, body)
+    assert.are.same({
+      objective = "neovim",
+      search_queries = { "neovim" },
+      max_chars_total = 10000,
+      advanced_settings = { max_results = 10 },
+    }, body)
     assert.are.same(
       { { title = "Neovim", url = "https://neovim.io/", snippet = "Vim-based editor hyperextensible" } },
       vim.json.decode(result)
     )
+  end)
+
+  it("treats a null excerpts list as an empty snippet", function()
+    Config.setup()
+    local parse = stub(Utils.environment, "parse", function() return "test-key" end)
+    local request = stub(
+      Curl,
+      "post",
+      function(url, opts)
+        opts.callback({
+          status = 200,
+          body = '{"search_id":"search_test","results":[{"url":"https://neovim.io/","title":"Neovim","publish_date":null,"excerpts":null}],"warnings":null}',
+        })
+      end
+    )
+
+    local result, err
+    WebSearch.web_search_parallel.func({ query = "neovim" }, {
+      on_complete = function(r, e)
+        result = r
+        err = e
+      end,
+    })
+
+    parse:revert()
+    request:revert()
+    assert.is_true(vim.wait(1000, function() return result ~= nil end), "web search did not complete")
+    assert.is_nil(err)
+    assert.are.same({ { title = "Neovim", url = "https://neovim.io/", snippet = "" } }, vim.json.decode(result))
   end)
 end)
