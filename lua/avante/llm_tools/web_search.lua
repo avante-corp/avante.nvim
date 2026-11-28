@@ -23,6 +23,7 @@
 --- - SpecStream: `SPECSTREAM_API_KEY`
 --- - SearXNG: `SEARXNG_API_URL`
 --- - Keenable: `KEENABLE_API_KEY` (optional; the public endpoint works without a key)
+--- - Parallel: `PARALLEL_API_KEY`
 ---@brief ]]
 
 local Config = require("avante.config")
@@ -43,6 +44,7 @@ local curl = require("avante.utils.curl")
 ---| '"specstream"'
 ---| '"searxng"'
 ---| '"keenable"'
+---| '"parallel"'
 
 ---@alias WebSearchResponseFormatter fun(body: table): (string, string?)
 
@@ -637,6 +639,62 @@ local function web_search_keenable_func(input, opts)
   )
 end
 
+local PARALLEL_MAX_RESULTS = 10
+local PARALLEL_MAX_CHARS_TOTAL = 10000
+
+---JSON `null` decodes to `vim.NIL`, which is truthy, so `or` fallbacks do not catch it.
+---@param value any
+---@return string?
+local function nullable_string(value)
+  if type(value) ~= "string" then return nil end
+  return value
+end
+
+---@type AvanteLLMToolFunc<{ query: string }>
+---Expects PARALLEL_API_KEY in environment
+local function web_search_parallel_func(input, opts)
+  log_search("parallel", input, opts)
+  local api_key, api_key_err = get_api_key("PARALLEL_API_KEY")
+  if not api_key then return nil, api_key_err end
+  return request(
+    "POST",
+    "https://api.parallel.ai/v1/search",
+    {
+      headers = {
+        ["Content-Type"] = "application/json",
+        ["x-api-key"] = api_key,
+      },
+      body = vim.json.encode({
+        objective = input.query,
+        search_queries = { input.query },
+        max_chars_total = PARALLEL_MAX_CHARS_TOTAL,
+        advanced_settings = { max_results = PARALLEL_MAX_RESULTS },
+      }),
+    },
+    opts,
+    function(body)
+      if type(body.results) ~= "table" then return "", nil end
+      local results = vim
+        .iter(body.results)
+        :map(
+          ---@param result {title?: string, url?: string, excerpts?: string[]}
+          ---@return table<string, string>
+          function(result)
+            -- the API returns ranked excerpts rather than one snippet, and may return none at all
+            local excerpts = type(result.excerpts) == "table" and result.excerpts or {}
+            return {
+              title = nullable_string(result.title),
+              url = nullable_string(result.url),
+              snippet = table.concat(excerpts, " "),
+            }
+          end
+        )
+        :totable()
+      return vim.json.encode(results), nil
+    end
+  )
+end
+
 ---@param provider WebSearchProviderName
 ---@param func AvanteLLMToolFunc<{ query: string }>
 ---@return AvanteLLMTool
@@ -679,5 +737,6 @@ M.web_search_sofya = web_search_tool("sofya", web_search_sofya_func)
 M.web_search_specstream = web_search_tool("specstream", web_search_specstream_func)
 M.web_search_searxng = web_search_tool("searxng", web_search_searxng_func)
 M.web_search_keenable = web_search_tool("keenable", web_search_keenable_func)
+M.web_search_parallel = web_search_tool("parallel", web_search_parallel_func)
 
 return M
