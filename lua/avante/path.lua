@@ -170,12 +170,12 @@ function Prompt.get_templates_dir(project_root)
 
               if not content:match("{%% block extra_prompt %%}[%s,\\n]*{%% endblock %%}") then
                 Utils.warn("Appending missing extra_prompt block")
-                assert(fn.writefile("{% block extra_prompt %}\n{% endblock %}\n", file, "a") == 0)
+                assert(Utils.filesystem.write_file(file, "{% block extra_prompt %}\n{% endblock %}\n", "a") == 0)
               end
 
               if not content:match("{%% block custom_prompt %%}[%s,\\n]*{%% endblock %%}") then
                 Utils.warn("Appending missing custom_prompt block")
-                assert(fn.writefile("{% block custom_prompt %}\n{% endblock %}", file, "a") == 0)
+                assert(Utils.filesystem.write_file(file, "{% block custom_prompt %}\n{% endblock %}", "a") == 0)
               end
             end
             assert(vim.uv.fs_copyfile(file, vim.fs.joinpath(cache_prompt_dir, piece)))
@@ -189,7 +189,9 @@ function Prompt.get_templates_dir(project_root)
     local orig_file = vim.fs.joinpath(cache_prompt_dir, Prompt.get_builtin_prompts_filepath(k))
     local orig_content = fn.readblob(orig_file)
     local f = vim.fs.joinpath(cache_prompt_dir, Prompt.get_custom_prompts_filepath(k))
-    assert(fn.writefile(orig_content .. "{% block custom_prompt -%}\n" .. v .. "\n{%- endblock %}", f) == 0)
+    assert(
+      Utils.filesystem.write_file(f, orig_content .. "{% block custom_prompt -%}\n" .. v .. "\n{%- endblock %}") == 0
+    )
   end
 
   local dir = vim.fs.abspath(cache_prompt_dir)
@@ -247,7 +249,7 @@ function RepoMap.get(project_root, ext) return vim.fs.joinpath(P.data_path, Repo
 
 function RepoMap.save(project_root, ext, data)
   local file = RepoMap.get(project_root, ext)
-  assert(fn.writefile(vim.json.encode(data), file) == 0)
+  assert(Utils.filesystem.write_file(file, vim.json.encode(data)) == 0)
 end
 
 function RepoMap.load(project_root, ext)

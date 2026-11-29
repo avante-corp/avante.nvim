@@ -2,15 +2,22 @@ local Config = require("avante.config")
 local HistoryStorage = require("avante.history.storage")
 
 describe("History storage", function()
-  local storage_path
+  local storage_path, writefile
 
   before_each(function()
     if not Config.history then Config.setup({}) end
     storage_path = Config.history.storage_path
     Config.history.storage_path = vim.fn.tempname()
+    writefile = vim.fn.writefile
+    -- Neovim < 0.12.3 rejects a String as the first argument of writefile().
+    vim.fn.writefile = function(obj, ...)
+      assert(type(obj) ~= "string", "E475: writefile() first argument must be a List or a Blob")
+      return writefile(obj, ...)
+    end
   end)
 
   after_each(function()
+    vim.fn.writefile = writefile
     vim.fn.delete(Config.history.storage_path, "rf")
     Config.history.storage_path = storage_path
   end)

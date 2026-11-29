@@ -143,6 +143,21 @@ function M.copy_dir(source, destination, opts)
   return true
 end
 
+---Write a string to a file byte for byte. Neovim < 0.12.3 rejects a String
+---as the first argument of writefile(), so pass a List with the "b" flag.
+---@param filepath string
+---@param content string
+---@param flags? string extra writefile() flags, e.g. "a" or "s"
+---@return integer
+function M.write_file(filepath, content, flags)
+  local lines = vim.split(content, "\n", { plain = true })
+  -- writefile() writes a NL inside a List item as NUL.
+  for i, line in ipairs(lines) do
+    lines[i] = line:gsub("%z", "\n")
+  end
+  return fn.writefile(lines, filepath, "b" .. (flags or ""))
+end
+
 ---@param filepath string
 ---@param content string
 ---@return true|nil, string|nil
@@ -168,7 +183,7 @@ function M.write_atomically(filepath, content)
   local close_ok, close_err = uv.fs_close(fd)
   if not close_ok then return fail("Failed to close temporary file: " .. tostring(close_err)) end
 
-  local write_ok, write_result = pcall(fn.writefile, content, temp_path, "s")
+  local write_ok, write_result = pcall(M.write_file, temp_path, content, "s")
   if not write_ok then return fail("Failed to write temporary file: " .. tostring(write_result)) end
   if write_result ~= 0 then return fail("Failed to write temporary file") end
 
