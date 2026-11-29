@@ -2288,10 +2288,12 @@ You can see enabled tools with:
 
 See |avante-custom-tools| on how to add your own tools.
 
+Web search tools are disabled by default. Enable them via `custom_tools`.
+
 You can disable tools like this:
 >lua
   vim.g.avante = {
-   disabled_tools = { "web_search_tavily" }
+   disabled_tools = { "run_python" }
   }
 <
 
@@ -2302,7 +2304,7 @@ You can disable tools like this:
    delete_tool_use_messages, read_todos, write_todos, read_file_toplevel_symbols,
    str_replace, view, write_to_file, insert, undo_edit, read_global_file,
    write_global_file, move_path, copy_path, delete_path, create_dir, think,
-   get_diagnostics, bash, attempt_completion, edit_file, web_search_tavily, fetch,
+   get_diagnostics, bash, attempt_completion, edit_file, fetch,
    read_definitions
 <
 

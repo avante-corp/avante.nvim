@@ -21,10 +21,12 @@
 ---
 ---See |avante-custom-tools| on how to add your own tools.
 ---
+---Web search tools are disabled by default. Enable them via `custom_tools`.
+---
 ---You can disable tools like this:
 --->lua
 ---  vim.g.avante = {
----   disabled_tools = { "web_search_tavily" }
+---   disabled_tools = { "run_python" }
 ---  }
 ---<
 ---@brief ]]
@@ -36,7 +38,7 @@
 ---   delete_tool_use_messages, read_todos, write_todos, read_file_toplevel_symbols,
 ---   str_replace, view, write_to_file, insert, undo_edit, read_global_file,
 ---   write_global_file, move_path, copy_path, delete_path, create_dir, think,
----   get_diagnostics, bash, attempt_completion, edit_file, web_search_tavily, fetch,
+---   get_diagnostics, bash, attempt_completion, edit_file, fetch,
 ---   read_definitions
 ---<
 ---
@@ -86,7 +88,6 @@
 local Utils = require("avante.utils")
 local Config = require("avante.config")
 local Helpers = require("avante.llm_tools.helpers")
-local WebSearch = require("avante.llm_tools.web_search")
 
 local M = {}
 
@@ -1056,7 +1057,6 @@ You can delete the first file by providing a path of "directory1/a/something.txt
   require("avante.llm_tools.bash"),
   require("avante.llm_tools.attempt_completion"),
   require("avante.llm_tools.edit_file"),
-  WebSearch.web_search_tavily,
   {
     name = "fetch",
     description = "Fetch markdown from a url",

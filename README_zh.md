@@ -854,6 +854,8 @@ RAG 服务可以单独设置llm模型和嵌入模型。在 `llm` 和 `embed` 配
 
 ## Web 搜索引擎
 
+所有 Web 搜索工具默认关闭，通过 `custom_tools` 启用。
+
 Avante 的工具包括一些 Web 搜索引擎，目前支持：
 
 - [Tavily](https://tavily.com/)
@@ -925,10 +927,7 @@ Avante 默认启用工具，但某些 LLM 模型不支持工具。您可以通�
 > delete_tool_use_messages, read_todos, write_todos, read_file_toplevel_symbols,
 > str_replace, view, write_to_file, insert, undo_edit, read_global_file,
 > write_global_file, move_path, copy_path, delete_path, create_dir, think,
-> get_diagnostics, bash, attempt_completion, edit_file, read_definitions,
-> web_search_tavily, web_search_serpapi, web_search_searchapi, web_search_google,
-> web_search_kagi, web_search_brave, web_search_firecrawl, web_search_serply,
-> web_search_outcrawl, web_search_sofya, web_search_specstream, web_search_searxng, fetch
+> get_diagnostics, bash, attempt_completion, edit_file, fetch, read_definitions
 
 ## 自定义工具
 
