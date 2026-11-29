@@ -1279,10 +1279,12 @@ Tool list
 > delete_tool_use_messages, read_todos, write_todos, read_file_toplevel_symbols,
 > str_replace, view, write_to_file, insert, undo_edit, read_global_file,
 > write_global_file, move_path, copy_path, delete_path, create_dir, think,
-> get_diagnostics, bash, attempt_completion, edit_file, web_search_tavily, fetch,
+> get_diagnostics, bash, attempt_completion, edit_file, fetch,
 > read_definitions
 
 ### Web Search Engines
+
+Web search tools are disabled by default. Enable them via `custom_tools`.
 
 Avante's tools include some web search engines, currently support:
 
