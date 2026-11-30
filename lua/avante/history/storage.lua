@@ -69,7 +69,7 @@ function M.get_history_dir(bufnr, project_root)
         buf = bufnr,
       }),
     }
-    assert(vim.fn.writefile(vim.json.encode(metadata), metadata_filepath) == 0)
+    assert(Utils.filesystem.write_file(metadata_filepath, vim.json.encode(metadata)) == 0)
   end
   return history_dir
 end
@@ -165,7 +165,7 @@ function M.save_latest_filename(bufnr, filename, project_root)
     })
   end
   metadata.latest_filename = filename
-  assert(vim.fn.writefile(vim.json.encode(metadata), metadata_filepath) == 0)
+  assert(Utils.filesystem.write_file(metadata_filepath, vim.json.encode(metadata)) == 0)
 end
 
 ---@param bufnr integer
@@ -247,17 +247,17 @@ function M.write(bufnr, history, project_root)
       if was_latest then M.save_latest_filename(bufnr, nil, project_root) end
       return false
     end
-    assert(vim.fn.writefile(
+    assert(Utils.filesystem.write_file(
+      history_filepath,
       vim.json.encode({
         acp_provider = history.acp_provider,
         acp_session_id = history.acp_session_id,
         acp_session_cwd = history.acp_session_cwd,
-      }),
-      history_filepath
+      })
     ) == 0)
     return true
   end
-  assert(vim.fn.writefile(vim.json.encode(history), history_filepath) == 0)
+  assert(Utils.filesystem.write_file(history_filepath, vim.json.encode(history)) == 0)
   return true
 end
 
@@ -291,7 +291,7 @@ function M.delete(bufnr, filename, project_root)
           ---@type {latest_filename?: string, project_root?: string}
           local metadata = vim.json.decode(metadata_content)
           metadata.latest_filename = nil -- Or "", depending on desired behavior for an empty latest
-          assert(vim.fn.writefile(vim.json.encode(metadata), metadata_filepath) == 0)
+          assert(Utils.filesystem.write_file(metadata_filepath, vim.json.encode(metadata)) == 0)
         end
       end
     end

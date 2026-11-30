@@ -45,7 +45,7 @@ describe("Filesystem", function()
       assert.stub(uv_mock.fs_open).was_called_with("test.txt.avante-123-456-1", "wx", 33188)
       assert.stub(uv_mock.fs_close).was_called_with(7)
       assert.stub(uv_mock.fs_chmod).was_called_with("test.txt.avante-123-456-1", 33188)
-      assert.stub(vim.fn.writefile).was_called_with(test_content, "test.txt.avante-123-456-1", "s")
+      assert.stub(vim.fn.writefile).was_called_with({ "test content", "line 2" }, "test.txt.avante-123-456-1", "bs")
       assert.stub(uv_mock.fs_rename).was_called_with("test.txt.avante-123-456-1", test_file)
     end)
 
@@ -270,6 +270,42 @@ describe("relative paths", function()
   end)
 end)
 
+describe("write_file", function()
+  local root, writefile
+
+  before_each(function()
+    root = vim.fn.tempname()
+    vim.fn.mkdir(root, "p")
+    writefile = vim.fn.writefile
+    -- Neovim < 0.12.3 rejects a String as the first argument of writefile().
+    vim.fn.writefile = function(obj, ...)
+      assert(type(obj) ~= "string", "E475: writefile() first argument must be a List or a Blob")
+      return writefile(obj, ...)
+    end
+  end)
+
+  after_each(function()
+    vim.fn.writefile = writefile
+    vim.fn.delete(root, "rf")
+  end)
+
+  it("writes content byte for byte", function()
+    local file = root .. "/file"
+    for _, content in ipairs({ "", "\n", "one", "one\ntwo", "one\r\ntwo\n\n", "one\0two\n\0" }) do
+      assert.equals(0, Filesystem.write_file(file, content))
+      assert.equals(content, vim.fn.readblob(file))
+    end
+  end)
+
+  it("appends content byte for byte", function()
+    local file = root .. "/file"
+    assert.equals(0, Filesystem.write_file(file, "one"))
+    assert.equals(0, Filesystem.write_file(file, "\ntwo\n", "a"))
+    assert.equals(0, Filesystem.write_file(file, "three", "a"))
+    assert.equals("one\ntwo\nthree", vim.fn.readblob(file))
+  end)
+end)
+
 describe("copy_dir", function()
   local root, source, destination
 
@@ -277,17 +313,17 @@ describe("copy_dir", function()
     root = vim.fn.tempname()
     source, destination = root .. "/source", root .. "/destination"
     vim.fn.mkdir(source .. "/nested/empty", "p")
-    vim.fn.writefile("one\r\ntwo\0three", source .. "/nested/file")
-    vim.fn.writefile("hidden", source .. "/.hidden")
+    Filesystem.write_file(source .. "/nested/file", "one\r\ntwo\0three")
+    Filesystem.write_file(source .. "/.hidden", "hidden")
     vim.fn.mkdir(source .. "/.hidden-dir", "p")
-    vim.fn.writefile("hidden child", source .. "/.hidden-dir/file")
+    Filesystem.write_file(source .. "/.hidden-dir/file", "hidden child")
   end)
 
   after_each(function() vim.fn.delete(root, "rf") end)
 
   it("copies nested and empty directories and overwrites existing files", function()
     vim.fn.mkdir(destination .. "/nested", "p")
-    vim.fn.writefile("old", destination .. "/nested/file")
+    Filesystem.write_file(destination .. "/nested/file", "old")
     assert.is_true(Filesystem.copy_dir(source, destination))
     assert.equals("one\r\ntwo\0three", vim.fn.readblob(destination .. "/nested/file"))
     assert.equals(1, vim.fn.isdirectory(destination .. "/nested/empty"))
