@@ -325,7 +325,10 @@ M.instructions_file = "avante.md"
 ---If undefined, avante loads the last provider used.
 ---@field provider? avante.ProviderName
 ---
----System prompt
+---"System" prompt. When specified as a function, it is evaluated every turn, for instance to update the list of MCP servers dynamically.
+---Setting it as a function can be useful when depending on other lua modules, to avoid depending on loading order (for instance mcphub.nvim).
+---ACP agents can accept this prompt in theory but support varies and avante doesn't support this feature yet
+---WARNING: changing your system prompt can impact caching heavily
 ---@field system_prompt? string | (fun(): string)
 --- override_prompt_dir allows you to specify a directory containing your own custom prompt templates, which will override the built-in templates. This is useful if you want to maintain a set of custom prompts outside of your Neovim configuration.
 ---<lua
