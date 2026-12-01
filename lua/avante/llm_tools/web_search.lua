@@ -401,12 +401,19 @@ local function web_search_context_func(input, opts)
     return nil, "CONTEXT_DEV_API_KEY must contain only printable non-space ASCII characters"
   end
   log_search("context", input, opts)
+  local safe_errors = {
+    ["Context.dev returned an invalid or partial search response"] = true,
+    ["Context.dev returned an invalid search result"] = true,
+    ["Context.dev returned invalid Highlights"] = true,
+  }
   ---@type AvanteLLMToolFuncOpts
   local safe_opts = {
     session_ctx = opts.session_ctx,
     on_complete = function(result, err)
       if err then result = nil end
-      if err and not err:match("^Search returned HTTP status %d%d%d$") then err = "Context.dev search failed" end
+      if err and not safe_errors[err] and not err:match("^Search returned HTTP status %d%d%d$") then
+        err = "Context.dev search failed"
+      end
       opts.on_complete(result, err)
     end,
   }
@@ -432,8 +439,24 @@ local function web_search_context_func(input, opts)
       for _, result in ipairs(body.results) do
         if #results == 10 then break end
         local url = type(result) == "table" and result.url or nil
+        ---@type string?
         local authority = type(url) == "string" and url:match("^https?://([^/%?#]+)") or nil
         if type(url) ~= "string" or not authority or authority:find("@", 1, true) or url:find("[%c%s\\]") then
+          return "", "Context.dev returned an invalid search result"
+        end
+        ---@type string?, string?
+        local host, suffix
+        if authority:sub(1, 1) == "[" then
+          host, suffix = authority:match("^%[([^%]]+)%](.*)$")
+          local hints = { family = "inet6", numerichost = true }
+          ---@cast hints uv.getaddrinfo.hints
+          if host and not vim.uv.getaddrinfo(host, nil, hints) then host = nil end
+        else
+          host, suffix = authority:match("^([^:%[%]]+)(.*)$")
+        end
+        if not host or not suffix then return "", "Context.dev returned an invalid search result" end
+        local port = tonumber(suffix:match("^:(%d+)$"))
+        if suffix ~= "" and (not port or port < 1 or port > 65535) then
           return "", "Context.dev returned an invalid search result"
         end
         local passages = {}
