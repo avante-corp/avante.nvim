@@ -21,7 +21,9 @@
 ---
 ---See |avante-custom-tools| on how to add your own tools.
 ---
----Web search tools are disabled by default. Enable them via `custom_tools`.
+---Keenable web search is enabled by default and works without an API key.
+---Disable it via `disabled_tools = { "web_search_keenable" }`.
+---Other search tools can be enabled via `custom_tools`.
 ---
 ---You can disable tools like this:
 --->lua
@@ -38,7 +40,7 @@
 ---   delete_tool_use_messages, read_todos, write_todos, read_file_toplevel_symbols,
 ---   str_replace, view, write_to_file, insert, undo_edit, read_global_file,
 ---   write_global_file, move_path, copy_path, delete_path, create_dir, think,
----   get_diagnostics, bash, attempt_completion, edit_file, fetch,
+---   get_diagnostics, bash, attempt_completion, edit_file, web_search_keenable, fetch,
 ---   read_definitions
 ---<
 ---
@@ -1057,6 +1059,7 @@ You can delete the first file by providing a path of "directory1/a/something.txt
   require("avante.llm_tools.bash"),
   require("avante.llm_tools.attempt_completion"),
   require("avante.llm_tools.edit_file"),
+  require("avante.llm_tools.web_search").web_search_keenable,
   {
     name = "fetch",
     description = "Fetch markdown from a url",

@@ -1279,12 +1279,16 @@ Tool list
 > delete_tool_use_messages, read_todos, write_todos, read_file_toplevel_symbols,
 > str_replace, view, write_to_file, insert, undo_edit, read_global_file,
 > write_global_file, move_path, copy_path, delete_path, create_dir, think,
-> get_diagnostics, bash, attempt_completion, edit_file, fetch,
+> get_diagnostics, bash, attempt_completion, edit_file, web_search_keenable, fetch,
 > read_definitions
 
 ### Web Search Engines
 
-Web search tools are disabled by default. Enable them via `custom_tools`.
+Keenable web search is enabled by default and works without an API key.
+Disable it via `disabled_tools = { "web_search_keenable" }`.
+Other search tools can be enabled via `custom_tools`.
+
+Search queries are sent to Keenable and are subject to its [data policy](https://docs.keenable.ai/data-privacy) and [rate limits](https://docs.keenable.ai/rate-limits).
 
 Avante's tools include some web search engines, currently support:
 
