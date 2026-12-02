@@ -1295,6 +1295,7 @@ Avante's tools include some web search engines, currently support:
 - [Kagi](https://help.kagi.com/kagi/api/search.html)
 - [Brave Search](https://api-dashboard.search.brave.com/app/documentation/web-search/get-started)
 - [Firecrawl](https://docs.firecrawl.dev/features/search?utm_source=avante&utm_medium=integration)
+- [Context.dev](https://docs.context.dev/api-reference/web-scraping/search)
 - [Serply](https://serply.io)
 - [Outcrawl](https://outcrawl.ai/docs/search/overview)
 - [Sofya](https://sofya.co/docs)
@@ -1305,7 +1306,7 @@ Avante's tools include some web search engines, currently support:
 
 Each engine is exposed as its own tool (`web_search_tavily`, `web_search_serpapi`,
 `web_search_searchapi`, `web_search_google`, `web_search_kagi`, `web_search_brave`,
-`web_search_firecrawl`, `web_search_serply`, `web_search_outcrawl`, `web_search_sofya`, `web_search_specstream`, `web_search_searxng`, `web_search_keenable` and `web_search_parallel`). Shared settings remain under `web_search_engine`:
+`web_search_firecrawl`, `web_search_context`, `web_search_serply`, `web_search_outcrawl`, `web_search_sofya`, `web_search_specstream`, `web_search_searxng`, `web_search_keenable` and `web_search_parallel`). Shared settings remain under `web_search_engine`:
 
 ```lua
 web_search_engine = {
@@ -1324,6 +1325,7 @@ Environment variables required for providers:
 - Kagi: `KAGI_API_KEY` as the [API Token](https://kagi.com/settings?p=api)
 - Brave Search: `BRAVE_API_KEY` as the [API key](https://api-dashboard.search.brave.com/app/keys)
 - Firecrawl: `FIRECRAWL_API_KEY` as the [API key](https://www.firecrawl.dev/app/api-keys?utm_source=avante&utm_medium=integration)
+- Context.dev: `CONTEXT_DEV_API_KEY`; Highlights are enabled by default
 - Serply: `SERPLY_API_KEY` as the [API key](https://serply.io)
 - Outcrawl: `OUTCRAWL_API_KEY` as the [API key](https://outcrawl.ai/docs/account/api-keys)
 - Sofya: `SOFYA_API_KEY` as the [API key](https://sofya.co/dashboard)
