@@ -854,7 +854,11 @@ RAG 服务可以单独设置llm模型和嵌入模型。在 `llm` 和 `embed` 配
 
 ## Web 搜索引擎
 
-所有 Web 搜索工具默认关闭，通过 `custom_tools` 启用。
+Keenable Web 搜索默认启用，无需 API key。
+可通过 `disabled_tools = { "web_search_keenable" }` 关闭。
+其他搜索工具通过 `custom_tools` 启用。
+
+搜索查询会发送给 Keenable，并受其[数据政策](https://docs.keenable.ai/data-privacy)和[请求限额](https://docs.keenable.ai/rate-limits)约束。
 
 Avante 的工具包括一些 Web 搜索引擎，目前支持：
 
@@ -869,10 +873,11 @@ Avante 的工具包括一些 Web 搜索引擎，目前支持：
 - [Outcrawl](https://outcrawl.ai/docs/search/overview)
 - [Sofya](https://sofya.co/docs)
 - [SearXNG](https://searxng.github.io/searxng/)
+- [Keenable](https://keenable.ai/)（无需 API key）
 
 每个搜索引擎都作为独立工具提供（`web_search_tavily`、`web_search_serpapi`、
 `web_search_searchapi`、`web_search_google`、`web_search_kagi`、`web_search_brave`、
-`web_search_firecrawl`、`web_search_serply`、`web_search_outcrawl`、`web_search_sofya`、`web_search_specstream` 和 `web_search_searxng`）。共享设置仍位于 `web_search_engine` 下：
+`web_search_firecrawl`、`web_search_serply`、`web_search_outcrawl`、`web_search_sofya`、`web_search_specstream`、`web_search_searxng` 和 `web_search_keenable`）。共享设置仍位于 `web_search_engine` 下：
 
 ```lua
 web_search_engine = {
@@ -927,7 +932,7 @@ Avante 默认启用工具，但某些 LLM 模型不支持工具。您可以通�
 > delete_tool_use_messages, read_todos, write_todos, read_file_toplevel_symbols,
 > str_replace, view, write_to_file, insert, undo_edit, read_global_file,
 > write_global_file, move_path, copy_path, delete_path, create_dir, think,
-> get_diagnostics, bash, attempt_completion, edit_file, fetch, read_definitions
+> get_diagnostics, bash, attempt_completion, edit_file, web_search_keenable, fetch, read_definitions
 
 ## 自定义工具
 
