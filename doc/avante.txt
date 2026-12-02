@@ -1295,8 +1295,7 @@ Sidebar:handle_expand_message()           *avante-sidebar:handle_expand_message*
 
                                                   *avante-sidebar:render_header*
 Sidebar:render_header({winid}, {bufnr}, {hl}, {reverse_hl})
-    When include_model is set, in ACP mode, model will be rendered as "model | mode"
-    else it will be set as
+    When include_model is set, in ACP mode, model will be rendered as "provider | mode | model"
 
     Parameters: ~
         {winid}       (integer)

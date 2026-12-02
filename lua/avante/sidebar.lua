@@ -1179,8 +1179,7 @@ local base_win_options = {
 ---If `windows.sidebar_header.include_model` is set, the bar will show the currently selected model
 ---@param header_text string Leftmost default string
 ---@param opts table?
----When include_model is set, in ACP mode, model will be rendered as "model | mode"
----else it will be set as
+---When include_model is set, in ACP mode, model will be rendered as "provider | mode | model"
 ---@param winid integer
 ---@param bufnr integer
 ---@param hl string
@@ -1200,9 +1199,10 @@ function Sidebar:render_header(winid, bufnr, header_text, hl, reverse_hl, opts)
   if opts.include_model and Config.windows.sidebar_header.include_model then
     if Api.is_acp_provider() then
       local parts = { Config.provider }
-      for _, opt in ipairs(get_acp_config_options(self.acp_client, Config.provider)) do
-        if opt.category == "model" then table.insert(parts, opt.currentValue) end
-        if opt.category == "mode" then table.insert(parts, opt.currentValue) end
+      for _, category in ipairs({ "mode", "model" }) do
+        for _, opt in ipairs(get_acp_config_options(self.acp_client, Config.provider)) do
+          if opt.category == category then table.insert(parts, opt.currentValue) end
+        end
       end
       model_name = table.concat(parts, " | ")
     else
