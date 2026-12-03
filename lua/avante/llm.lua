@@ -1217,27 +1217,26 @@ function M._continue_stream_acp(opts, acp_client, session_id)
   local request = track_acp_request(opts, acp_client)
   if request.finished then return end
   local prompt = {}
-  local donot_use_builtin_system_prompt = opts.history_messages ~= nil and #opts.history_messages > 0
-  if donot_use_builtin_system_prompt then
-    if opts.selected_filepaths then
-      for _, filepath in ipairs(opts.selected_filepaths) do
-        local abs_path = vim.fn.isabsolutepath(filepath) == 1 and filepath
-          or vim.fs.joinpath(acp_context(opts).cwd, filepath)
-        local file_name = vim.fn.fnamemodify(abs_path, ":t")
-        table.insert(prompt, { type = "resource_link", uri = vim.uri_from_fname(abs_path), name = file_name })
-      end
+  -- An ACP agent gets no system prompt from Avante, so the selection always
+  -- travels in the prompt, with or without history (selection edits have none).
+  if opts.selected_filepaths then
+    for _, filepath in ipairs(opts.selected_filepaths) do
+      local abs_path = vim.fn.isabsolutepath(filepath) == 1 and filepath
+        or vim.fs.joinpath(acp_context(opts).cwd, filepath)
+      local file_name = vim.fn.fnamemodify(abs_path, ":t")
+      table.insert(prompt, { type = "resource_link", uri = vim.uri_from_fname(abs_path), name = file_name })
     end
-    if opts.selected_code then
-      local prompt_item = {
-        type = "text",
-        text = string.format(
-          "<selected_code>\n<path>%s</path>\n<snippet>%s</snippet>\n</selected_code>",
-          opts.selected_code.path,
-          opts.selected_code.content
-        ),
-      }
-      table.insert(prompt, prompt_item)
-    end
+  end
+  if opts.selected_code then
+    local prompt_item = {
+      type = "text",
+      text = string.format(
+        "<selected_code>\n<path>%s</path>\n<snippet>%s</snippet>\n</selected_code>",
+        opts.selected_code.path,
+        opts.selected_code.content
+      ),
+    }
+    table.insert(prompt, prompt_item)
   end
   local history_messages = opts.history_messages or {}
   ---@type {content: AvanteLLMMessageContent}?
