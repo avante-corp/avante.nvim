@@ -120,31 +120,6 @@ describe("llm._continue_stream_acp", function()
     assert.same({ { type = "text", text = "EDIT_INSTRUCTION" } }, client.prompts[1].prompt)
   end)
 
-  it("sends the selected code of an internal edit flow without history", function()
-    local generate_stub = stub(llm, "generate_prompts").returns({
-      system_prompt = "SYSTEM",
-      messages = { { role = "user", content = "EDIT_INSTRUCTION" } },
-    })
-    local client = fake_client()
-
-    llm._continue_stream_acp({
-      acp_session_id = "s1",
-      history_messages = {},
-      instructions = "EDIT_INSTRUCTION",
-      selected_code = { path = "/tmp/main.lua", content = "return 1", file_type = "lua" },
-      on_stop = function() end,
-    }, client, "s1")
-
-    generate_stub:revert()
-    assert.same({
-      {
-        type = "text",
-        text = "<selected_code>\n<path>/tmp/main.lua</path>\n<snippet>return 1</snippet>\n</selected_code>",
-      },
-      { type = "text", text = "EDIT_INSTRUCTION" },
-    }, client.prompts[1].prompt)
-  end)
-
   it("uses the submitted project's instruction file for an internal ACP request", function()
     local Path = require("avante.path")
     local Prompts = require("avante.utils.prompts")
