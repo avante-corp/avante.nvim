@@ -3084,11 +3084,10 @@ function Sidebar:reload_chat_history(filename, project_root)
   self.token_count = nil
   if not self.code.bufnr or not api.nvim_buf_is_valid(self.code.bufnr) then return end
   project_root = project_root or Utils.root.get({ buf = self.code.bufnr })
-  -- The project's latest chat in metadata.json is shared by every Neovim instance,
-  -- so keep the chat this sidebar shows rather than whichever was saved last
-  if not filename and self.chat_history and self.chat_history_project_root == project_root then
-    filename = self.chat_history.filename
-  end
+  -- Keep the chat this sidebar shows as it is in memory. The project's latest chat in
+  -- metadata.json is shared by every Neovim instance, and ACP chats are saved as just
+  -- a session id, so rereading the file would drop their messages.
+  local keep_shown = not filename and self.chat_history and self.chat_history_project_root == project_root
   -- Keep follow-ups and stream callbacks attached to the same active history.
   if
     not (
@@ -3098,7 +3097,7 @@ function Sidebar:reload_chat_history(filename, project_root)
       and self.chat_history_project_root == project_root
     )
   then
-    self.chat_history = HistoryStorage.load(self.code.bufnr, filename, project_root)
+    if not keep_shown then self.chat_history = HistoryStorage.load(self.code.bufnr, filename, project_root) end
     local history = self.chat_history
     local contexts = history and history.turn_contexts or {}
     local context = contexts[#contexts]

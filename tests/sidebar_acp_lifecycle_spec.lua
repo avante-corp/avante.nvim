@@ -181,7 +181,7 @@ describe("Sidebar ACP request lifecycle", function()
     vim.api.nvim_win_set_buf(code_winid, replacement_buffer)
     vim.api.nvim_buf_delete(code_buffer, { force = true })
     assert.is_true(vim.wait(500, function() return sidebar.code.bufnr == replacement_buffer end, 5))
-    assert.not_equals(history, sidebar.chat_history)
+    assert.equals(history, sidebar.chat_history)
   end)
 
   local function switch_chat(sidebar)
