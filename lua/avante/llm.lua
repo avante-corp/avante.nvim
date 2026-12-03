@@ -639,7 +639,6 @@ local function track_acp_request(opts, acp_client)
       if request.finished then return end
       request.cancelled = true
       local cancelled_text = "\n*[Request cancelled by user.]*\n"
-      if opts.on_chunk then opts.on_chunk(cancelled_text) end
       if opts.on_messages_add then
         opts.on_messages_add({ History.Message:new("assistant", cancelled_text, { just_for_display = true }) })
       end
@@ -1346,7 +1345,6 @@ function M._stream(opts)
   local function dispatch_cancel_message()
     if not finish_request(request_state) then return end
     local cancelled_text = "\n*[Request cancelled by user.]*\n"
-    if opts.on_chunk then opts.on_chunk(cancelled_text) end
     if opts.on_messages_add then
       local message = History.Message:new("assistant", cancelled_text, {
         just_for_display = true,
@@ -1450,7 +1448,6 @@ function M._stream(opts)
             if not finish_request(request_state) then return end
             Utils.debug("Tool execution was cancelled by user")
             local cancelled_text = "\n*[Request cancelled by user during tool execution.]*\n"
-            if opts.on_chunk then opts.on_chunk(cancelled_text) end
             if opts.on_messages_add then
               local message = History.Message:new("assistant", cancelled_text, {
                 just_for_display = true,

@@ -264,6 +264,37 @@ describe("llm._continue_stream_acp", function()
     assert.same({ { reason = "cancelled" }, { reason = "complete" } }, stopped)
   end)
 
+  it("shows the cancel notice as a message, never as a response chunk", function()
+    Config.provider = "test-acp"
+    Config.acp_providers = { ["test-acp"] = { command = "agent", args = {} } }
+    local prompt_done
+    local client = { connect = function() end, is_ready = function() return true end }
+    function client:send_prompt(_, _, callback) prompt_done = callback end
+    function client:cancel_session() end
+    acp_new_stub = stub(ACPClient, "new").invokes(function(_, config)
+      client.config = config
+      return client
+    end)
+    local chunks, messages = {}, {}
+    local opts = {
+      acp_session_id = "s1",
+      history_messages = { user_message("edit this") },
+      on_save_acp_client = function() return true end,
+      on_chunk = function(chunk) table.insert(chunks, chunk) end,
+      on_messages_add = function(added) vim.list_extend(messages, added) end,
+      on_stop = function() end,
+    }
+    llm._stream_acp(opts)
+    llm._continue_stream_acp(opts, client, "s1")
+
+    vim.api.nvim_exec_autocmds("User", { pattern = llm.CANCEL_PATTERN })
+    prompt_done({ stopReason = "cancelled" }, nil)
+    if client.on_dispose then client.on_dispose() end
+
+    assert.same({}, chunks)
+    assert.matches("Request cancelled by user", messages[1].message.content)
+  end)
+
   it("reports an agent-cancelled prompt as cancelled", function()
     local client = fake_client()
     function client:send_prompt(_, _, callback) callback({ stopReason = "cancelled" }, nil) end
