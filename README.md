@@ -1290,6 +1290,78 @@ Other search tools can be enabled via `custom_tools`.
 
 Search queries are sent to Keenable and are subject to its [data policy](https://docs.keenable.ai/data-privacy) and [rate limits](https://docs.keenable.ai/rate-limits).
 
+<details>
+<summary>Keep searching when Keenable returns HTTP 429 or no sources</summary>
+
+To retry the same query in one tool call, enable the following custom tool
+in your Avante options. This requires a version with the built-in
+`web_search_keenable` tool. Keenable receives the query first, using its normal
+configuration. Only a 429 or a successful search with no URLs sends the query
+to Exa's public MCP service, then to Parallel's public MCP service if needed.
+The fallback uses [WebRouter](https://github.com/Nimbleway/webrouter), with
+provider credential discovery disabled. It needs direct HTTPS access.
+
+Install WebRouter in a dedicated Python 3.11+ environment, for example on
+macOS or Linux:
+
+```sh
+python3 -m venv ~/.venvs/avante-webrouter
+~/.venvs/avante-webrouter/bin/python -m pip install 'webrouter==0.17.0'
+```
+
+```lua
+disabled_tools = { "web_search_keenable" },
+custom_tools = function()
+  local native = require("avante.llm_tools.web_search").web_search_keenable
+  local tool = vim.deepcopy(native)
+  tool.name = "web_search_with_fallback"
+  tool.description = "Search the web with Keenable and a keyless fallback"
+  local python = vim.fn.expand("~/.venvs/avante-webrouter/bin/python")
+  local search = [[
+import json
+import sys
+from web_router import WebRouter
+
+config = {"auto": {"chain": ["exa-mcp", "parallel-mcp"]}}
+with WebRouter(use_environment=False, provider_config=config) as router:
+    reply = router.search(sys.stdin.read(), max_results=5, data_apis=False, timeout=35)
+print(json.dumps([
+    {"title": row.title, "url": str(row.url), "snippet": row.description or ""}
+    for row in reply.results
+]))
+]]
+  tool.func = function(input, opts)
+    return native.func(input, vim.tbl_extend("force", opts, {
+      on_complete = function(result, err)
+        local empty = not err and (result == "[]" or result == "")
+        if not empty and err ~= "Search returned HTTP status 429" then
+          return opts.on_complete(result, err)
+        end
+        if vim.fn.executable(python) ~= 1 then
+          return opts.on_complete(nil, "Missing WebRouter Python environment: " .. python)
+        end
+        local tmp = vim.fn.fnamemodify(vim.fn.tempname(), ":h")
+        vim.system({ python, "-I", "-c", search }, {
+          stdin = input.query, text = true, timeout = 40000,
+          clear_env = true, cwd = tmp, env = { HOME = tmp },
+        }, vim.schedule_wrap(function(proc)
+          if proc.code ~= 0 or proc.signal ~= 0 then
+            return opts.on_complete(nil, "WebRouter fallback failed")
+          end
+          opts.on_complete(proc.stdout, nil)
+        end))
+      end,
+    }))
+  end
+  return { tool }
+end,
+```
+
+The tool returns the usual title, URL and snippet for each source. Use Avante's
+`fetch` tool on the chosen URL to read the page.
+
+</details>
+
 Avante's tools include some web search engines, currently support:
 
 - [Tavily](https://tavily.com/)
