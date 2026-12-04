@@ -471,6 +471,10 @@ M._defaults = {
       command = "hermes",
       args = { "acp" },
     },
+    ["atomcode"] = {
+      command = "atomcode",
+      args = { "acp" },
+    },
   },
   providers = {
     ---@type AvanteSupportedProvider
