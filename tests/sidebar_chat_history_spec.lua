@@ -40,8 +40,19 @@ describe("Sidebar chat history", function()
 
     sidebar:reload_chat_history()
 
-    assert.same({ "mine.json" }, loaded)
+    assert.same({}, loaded)
     assert.equals("mine.json", sidebar.chat_history.filename)
+  end)
+
+  it("keeps the messages it shows instead of rereading the chat from disk", function()
+    -- ACP chats are saved as just a session id, so a reread comes back empty.
+    local chat = { filename = "mine.json", acp_session_id = "s1", messages = { { uuid = "m1" } } }
+    local sidebar = fake_sidebar(chat, project)
+
+    sidebar:reload_chat_history()
+
+    assert.same({}, loaded)
+    assert.equals(chat, sidebar.chat_history)
   end)
 
   it("loads the chat it is asked to switch to", function()
