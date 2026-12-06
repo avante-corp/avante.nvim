@@ -32,6 +32,15 @@ function M.switch_provider(provider_name, save_choice)
   end
 end
 
+---Jump between codeblocks in the current Avante result buffer.
+---@param direction "next" | "prev"
+---@return boolean jumped Whether a codeblock was found and selected
+function M.jump_to_codeblock(direction)
+  local sidebar = require("avante").get(false)
+  if not sidebar then return false end
+  return sidebar:jump_to_codeblock(direction)
+end
+
 ---Whether the current provider uses ACP.
 ---@return boolean
 function M.is_acp_provider() return (Config.acp_providers or {})[Config.provider] ~= nil end

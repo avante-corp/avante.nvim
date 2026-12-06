@@ -171,6 +171,7 @@ local SIDEBAR_CONTAINERS = {
 ---@field tool_message_positions table<string, [integer, integer]>
 ---@field skip_line_count integer | nil
 ---@field current_tool_use_extmark_id integer | nil
+---@field codeblocks AvanteCodeblock[] | nil
 ---@field private win_size_store table<integer, {width: integer, height: integer}>
 ---@field is_in_full_view boolean
 local Sidebar = {}
@@ -1428,39 +1429,45 @@ function Sidebar:render_tool_use_control_buttons()
   end
 end
 
+---@param direction "next" | "prev"
+---@return boolean jumped
+function Sidebar:jump_to_codeblock(direction)
+  local codeblocks = self.codeblocks or {}
+  local cursor_line = api.nvim_win_get_cursor(self.containers.result.winid)[1]
+  ---@type AvanteCodeblock?
+  local target_block
+
+  if direction == "next" then
+    for _, block in ipairs(codeblocks) do
+      if block.start_line > cursor_line then
+        target_block = block
+        break
+      end
+    end
+    if not target_block and #codeblocks > 0 then target_block = codeblocks[1] end
+  elseif direction == "prev" then
+    for i = #codeblocks, 1, -1 do
+      if codeblocks[i].end_line < cursor_line then
+        target_block = codeblocks[i]
+        break
+      end
+    end
+    if not target_block and #codeblocks > 0 then target_block = codeblocks[#codeblocks] end
+  end
+
+  if target_block then
+    api.nvim_win_set_cursor(self.containers.result.winid, { target_block.start_line, 0 })
+    vim.cmd("normal! zz")
+    return true
+  else
+    Utils.error("No codeblock found")
+    return false
+  end
+end
+
 ---@param codeblocks AvanteCodeblock[]
 function Sidebar:bind_sidebar_keys(codeblocks)
-  ---@param direction "next" | "prev"
-  local function jump_to_codeblock(direction)
-    local cursor_line = api.nvim_win_get_cursor(self.containers.result.winid)[1]
-    ---@type AvanteCodeblock?
-    local target_block
-
-    if direction == "next" then
-      for _, block in ipairs(codeblocks) do
-        if block.start_line > cursor_line then
-          target_block = block
-          break
-        end
-      end
-      if not target_block and #codeblocks > 0 then target_block = codeblocks[1] end
-    elseif direction == "prev" then
-      for i = #codeblocks, 1, -1 do
-        if codeblocks[i].end_line < cursor_line then
-          target_block = codeblocks[i]
-          break
-        end
-      end
-      if not target_block and #codeblocks > 0 then target_block = codeblocks[#codeblocks] end
-    end
-
-    if target_block then
-      api.nvim_win_set_cursor(self.containers.result.winid, { target_block.start_line, 0 })
-      vim.cmd("normal! zz")
-    else
-      Utils.error("No codeblock found")
-    end
-  end
+  self.codeblocks = codeblocks
 
   ---@param direction "next" | "prev"
   local function jump_to_prompt(direction)
@@ -1511,13 +1518,13 @@ function Sidebar:bind_sidebar_keys(codeblocks)
   vim.keymap.set(
     "n",
     Config.mappings.jump.next,
-    function() jump_to_codeblock("next") end,
+    function() self:jump_to_codeblock("next") end,
     { buffer = self.containers.result.bufnr, noremap = true, silent = true }
   )
   vim.keymap.set(
     "n",
     Config.mappings.jump.prev,
-    function() jump_to_codeblock("prev") end,
+    function() self:jump_to_codeblock("prev") end,
     { buffer = self.containers.result.bufnr, noremap = true, silent = true }
   )
   vim.keymap.set(
