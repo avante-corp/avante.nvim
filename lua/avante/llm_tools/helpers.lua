@@ -134,7 +134,7 @@ local function old_is_ignored(abs_path)
   -- The checker should only take care of the path inside the project root
   -- Specifically, it should not check the project root itself
   -- Otherwise if the binary is named the same as the project root (such as Go binary), any paths
-  -- insde the project root will be ignored
+  -- inside the project root will be ignored
   local rel_path = Utils.filesystem.relative(project_root, abs_path, false)
   return Utils.is_ignored(rel_path, gitignore_patterns, gitignore_negate_patterns)
 end

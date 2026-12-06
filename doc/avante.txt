@@ -2178,10 +2178,10 @@ M.message_to_text({message}, {messages})
 ==============================================================================
 Stream manager                                                      *avante-llm*
 
-A central module of avante in charge of coordinating other modules to submit informatiuon and handle the stream.
+A central module of avante in charge of coordinating other modules to submit information and handle the stream.
 
                                                                  *avante-upload*
-An LLM accepts text or often images. Some providers exceptionnaly accepts other formats
+An LLM accepts text or often images. Some providers exceptionally accepts other formats
 like pdfs for openai.
 Avante warns you when it does not support sending a type of file
 

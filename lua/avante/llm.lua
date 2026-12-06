@@ -1,10 +1,10 @@
 ---@mod avante-llm Stream manager
 ---@brief [[
----A central module of avante in charge of coordinating other modules to submit informatiuon and handle the stream.
+---A central module of avante in charge of coordinating other modules to submit information and handle the stream.
 ---@brief ]]
 ---@tag avante-upload
 ---@brief [[
----An LLM accepts text or often images. Some providers exceptionnaly accepts other formats
+---An LLM accepts text or often images. Some providers exceptionally accepts other formats
 ---like pdfs for openai.
 ---Avante warns you when it does not support sending a type of file
 ---@brief ]]
@@ -1075,7 +1075,7 @@ function M._stream_acp(opts)
         return
       end
 
-      -- If we create a new client and it does not support sesion loading,
+      -- If we create a new client and it does not support session loading,
       -- remove the old session
       if not acp_client:supports_load_session() then
         if import_session_id then
