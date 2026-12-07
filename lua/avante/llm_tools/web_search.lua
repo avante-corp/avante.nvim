@@ -17,6 +17,7 @@
 --- - Kagi: `KAGI_API_KEY`
 --- - Brave Search: `BRAVE_API_KEY`
 --- - Firecrawl: `FIRECRAWL_API_KEY`
+--- - Context.dev: `CONTEXT_DEV_API_KEY` (Highlights enabled)
 --- - Serply: `SERPLY_API_KEY`
 --- - Outcrawl: `OUTCRAWL_API_KEY`
 --- - Sofya: `SOFYA_API_KEY`
@@ -38,6 +39,7 @@ local curl = require("avante.utils.curl")
 ---| '"kagi"'
 ---| '"brave"'
 ---| '"firecrawl"'
+---| '"context"'
 ---| '"serply"'
 ---| '"outcrawl"'
 ---| '"sofya"'
@@ -388,6 +390,109 @@ local function web_search_firecrawl_func(input, opts)
 end
 
 ---@type AvanteLLMToolFunc<{ query: string }>
+---Expects CONTEXT_DEV_API_KEY in environment
+local function web_search_context_func(input, opts)
+  if type(input.query) ~= "string" or not input.query:find("%S") or vim.fn.strchars(input.query) > 500 then
+    return nil, "Context.dev query must contain 1 to 500 characters"
+  end
+  local api_key, api_key_err = get_api_key("CONTEXT_DEV_API_KEY")
+  if not api_key then return nil, api_key_err end
+  if api_key:find("[^!-~]") then
+    return nil, "CONTEXT_DEV_API_KEY must contain only printable non-space ASCII characters"
+  end
+  log_search("context", input, opts)
+  local safe_errors = {
+    ["Context.dev returned an invalid or partial search response"] = true,
+    ["Context.dev returned an invalid search result"] = true,
+    ["Context.dev returned invalid Highlights"] = true,
+  }
+  ---@type AvanteLLMToolFuncOpts
+  local safe_opts = {
+    session_ctx = opts.session_ctx,
+    on_complete = function(result, err)
+      if err then result = nil end
+      if err and not safe_errors[err] and not err:match("^Search returned HTTP status %d%d%d$") then
+        err = "Context.dev search failed"
+      end
+      opts.on_complete(result, err)
+    end,
+  }
+  return request(
+    "POST",
+    "https://api.context.dev/v1/web/search",
+    {
+      headers = {
+        ["Content-Type"] = "application/json",
+        ["Authorization"] = "Bearer " .. api_key,
+      },
+      body = vim.json.encode({ query = input.query, numResults = 10, highlightsOptions = { enabled = true } }),
+    },
+    safe_opts,
+    ---@param body {results?: {url?: string, title?: string, description?: string, highlights?: {code?: string, highlights?: string[]}}[], partial?: boolean}
+    ---@return string
+    ---@return string?
+    function(body)
+      if type(body) ~= "table" or type(body.results) ~= "table" or not vim.islist(body.results) or body.partial then
+        return "", "Context.dev returned an invalid or partial search response"
+      end
+      local results = {}
+      for _, result in ipairs(body.results) do
+        if #results == 10 then break end
+        local url = type(result) == "table" and result.url or nil
+        ---@type string?
+        local authority = type(url) == "string" and url:match("^https?://([^/%?#]+)") or nil
+        if type(url) ~= "string" or not authority or authority:find("@", 1, true) or url:find("[%c%s\\]") then
+          return "", "Context.dev returned an invalid search result"
+        end
+        ---@type string?, string?
+        local host, suffix
+        if authority:sub(1, 1) == "[" then
+          host, suffix = authority:match("^%[([^%]]+)%](.*)$")
+          local hints = { family = "inet6", numerichost = true }
+          ---@cast hints uv.getaddrinfo.hints
+          if host and not vim.uv.getaddrinfo(host, nil, hints) then host = nil end
+        else
+          host, suffix = authority:match("^([^:%[%]]+)(.*)$")
+        end
+        if not host or not suffix then return "", "Context.dev returned an invalid search result" end
+        local port = tonumber(suffix:match("^:(%d+)$"))
+        if suffix ~= "" and (not port or port < 1 or port > 65535) then
+          return "", "Context.dev returned an invalid search result"
+        end
+        local passages = {}
+        local highlights = result.highlights
+        if highlights ~= nil and highlights ~= vim.NIL then
+          if type(highlights) ~= "table" or type(highlights.code) ~= "string" then
+            return "", "Context.dev returned invalid Highlights"
+          end
+          if highlights.code == "SUCCESS" then
+            if type(highlights.highlights) ~= "table" or not vim.islist(highlights.highlights) then
+              return "", "Context.dev returned invalid Highlights"
+            end
+            for _, passage in ipairs(highlights.highlights) do
+              if type(passage) ~= "string" then return "", "Context.dev returned invalid Highlights" end
+              if passage ~= "" then table.insert(passages, passage) end
+            end
+          end
+        end
+        local snippet = table.concat(passages, "\n")
+        if snippet == "" then
+          snippet = type(result.description) == "string"
+              and "Description (Highlights unavailable): " .. result.description
+            or "Highlights unavailable"
+        end
+        table.insert(results, {
+          title = type(result.title) == "string" and result.title or "",
+          url = url,
+          snippet = vim.fn.strcharpart(snippet, 0, 1000),
+        })
+      end
+      return vim.json.encode(results), nil
+    end
+  )
+end
+
+---@type AvanteLLMToolFunc<{ query: string }>
 ---Expects SERPLY_API_KEY in environment
 local function web_search_serply_func(input, opts)
   log_search("serply", input, opts)
@@ -731,6 +836,7 @@ M.web_search_google = web_search_tool("google", web_search_google_func)
 M.web_search_kagi = web_search_tool("kagi", web_search_kagi_func)
 M.web_search_brave = web_search_tool("brave", web_search_brave_func)
 M.web_search_firecrawl = web_search_tool("firecrawl", web_search_firecrawl_func)
+M.web_search_context = web_search_tool("context", web_search_context_func)
 M.web_search_serply = web_search_tool("serply", web_search_serply_func)
 M.web_search_outcrawl = web_search_tool("outcrawl", web_search_outcrawl_func)
 M.web_search_sofya = web_search_tool("sofya", web_search_sofya_func)

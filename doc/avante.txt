@@ -2504,6 +2504,7 @@ Web search tools                                       *avante-tools-web-search*
  - Kagi: `KAGI_API_KEY`
  - Brave Search: `BRAVE_API_KEY`
  - Firecrawl: `FIRECRAWL_API_KEY`
+ - Context.dev: `CONTEXT_DEV_API_KEY` (Highlights enabled)
  - Serply: `SERPLY_API_KEY`
  - Outcrawl: `OUTCRAWL_API_KEY`
  - Sofya: `SOFYA_API_KEY`
@@ -2522,6 +2523,7 @@ WebSearchProviderName                                    *WebSearchProviderName*
         ("kagi")
         ("brave")
         ("firecrawl")
+        ("context")
         ("serply")
         ("outcrawl")
         ("sofya")
