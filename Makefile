@@ -194,8 +194,7 @@ docker-run:
 
 .PHONY: rag-venv
 rag-venv:
-	uv venv --python 3.14
-	source .venv/bin/activate && uv pip install py/rag-service
+	UV_PROJECT_ENVIRONMENT="$(CURDIR)/.venv" uv sync --locked --python 3.14 --project py/rag-service
 
 
 .PHONY: rag-start
