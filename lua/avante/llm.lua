@@ -1256,7 +1256,12 @@ function M._continue_stream_acp(opts, acp_client, session_id)
     local content = { prompt_opts.system_prompt }
     for _, message in ipairs(prompt_opts.messages) do
       if message.role == "user" then
-        vim.list_extend(content, type(message.content) == "table" and message.content or { message.content })
+        local message_content = message.content
+        if type(message_content) == "table" then
+          vim.list_extend(content, message_content)
+        else
+          table.insert(content, message_content)
+        end
       end
     end
     current_message = { content = content }
