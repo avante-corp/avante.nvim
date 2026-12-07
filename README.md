@@ -1301,13 +1301,9 @@ to Exa's public MCP service, then to Parallel's public MCP service if needed.
 The fallback uses [WebRouter](https://github.com/Nimbleway/webrouter), with
 provider credential discovery disabled. It needs direct HTTPS access.
 
-Install WebRouter in a dedicated Python 3.11+ environment, for example on
-macOS or Linux:
-
-```sh
-python3 -m venv ~/.venvs/avante-webrouter
-~/.venvs/avante-webrouter/bin/python -m pip install 'webrouter==0.17.0'
-```
+It runs with the `python3` on your `PATH`, which needs Python 3.11+ with
+WebRouter installed (`pip install webrouter`). Installing and managing that
+environment is up to you.
 
 ```lua
 disabled_tools = { "web_search_keenable" },
@@ -1316,7 +1312,7 @@ custom_tools = function()
   local tool = vim.deepcopy(native)
   tool.name = "web_search_with_fallback"
   tool.description = "Search the web with Keenable and a keyless fallback"
-  local python = vim.fn.expand("~/.venvs/avante-webrouter/bin/python")
+  local python = vim.fn.exepath("python3")
   local search = [[
 import json
 import sys
@@ -1337,8 +1333,8 @@ print(json.dumps([
         if not empty and err ~= "Search returned HTTP status 429" then
           return opts.on_complete(result, err)
         end
-        if vim.fn.executable(python) ~= 1 then
-          return opts.on_complete(nil, "Missing WebRouter Python environment: " .. python)
+        if python == "" then
+          return opts.on_complete(nil, "python3 with WebRouter was not found on PATH")
         end
         local tmp = vim.fn.fnamemodify(vim.fn.tempname(), ":h")
         vim.system({ python, "-I", "-c", search }, {
