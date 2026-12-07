@@ -346,7 +346,7 @@ describe("providers", function()
 
     assert.same("chat", Providers.resolve_api_route(Providers.cerebras, nil))
     assert.same("chat", Providers.resolve_api_route(Providers.morph, nil))
-    for _, name in ipairs({ "azure", "deepseek", "zai", "mistral", "openrouter", "qwen" }) do
+    for _, name in ipairs({ "azure", "deepseek", "zai", "mistral", "openrouter", "qwen", "inference_net" }) do
       local provider = Providers[name]
       assert.same("chat", Providers.resolve_api_route(provider), name)
       Config.providers["private_" .. name] = { __inherited_from = name }
