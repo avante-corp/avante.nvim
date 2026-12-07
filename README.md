@@ -1337,9 +1337,9 @@ print(json.dumps([
           return opts.on_complete(nil, "python3 with WebRouter was not found on PATH")
         end
         local tmp = vim.fn.fnamemodify(vim.fn.tempname(), ":h")
-        vim.system({ python, "-I", "-c", search }, {
+        vim.system({ python, "-P", "-c", search }, {
           stdin = input.query, text = true, timeout = 40000,
-          clear_env = true, cwd = tmp, env = { HOME = tmp },
+          clear_env = true, cwd = tmp, env = { HOME = vim.env.HOME },
         }, vim.schedule_wrap(function(proc)
           if proc.code ~= 0 or proc.signal ~= 0 then
             return opts.on_complete(nil, "WebRouter fallback failed")
