@@ -1121,6 +1121,20 @@ This approach ensures that the apply model can quickly and accurately merge your
 
 Providers that support subscription authentication can be signed in with `:Avante PROVIDER login` and signed out with `:Avante PROVIDER logout`. See `:help avante-commands` and `:help avante-providers` for supported providers and configuration.
 
+API keys are read from the environment variable named by `api_key_name`. To read a key from an external command, set `api_key_cmd` to an argument list instead:
+
+```lua
+require("avante").setup({
+  providers = {
+    openrouter = {
+      api_key_cmd = { "cat", vim.fn.expand("~/.secrets/openrouter") },
+    },
+  },
+})
+```
+
+The command runs without a shell, so its arguments are passed verbatim (no quoting needed and `~`/`$VAR` are not expanded), and the first line of its stdout is used as the key. `api_key_cmd` takes precedence over `api_key_name`. The legacy `api_key_name = "cmd:..."` form keeps working, but runs through a shell.
+
 ## ACP Support
 
 Avante.nvim supports the [Agent Client Protocol (ACP)](https://agentclientprotocol.com/overview/introduction), enabling seamless integration with AI agents that follow this standardized communication protocol. ACP provides a unified way for AI agents to interact with development environments, offering enhanced capabilities for code editing, file operations, and tool execution.

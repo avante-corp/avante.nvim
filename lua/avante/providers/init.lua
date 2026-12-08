@@ -134,6 +134,18 @@ E.cache = {}
 ---@param Opts AvanteSupportedProvider | AvanteProviderFunctor | AvanteBedrockProviderFunctor
 ---@return string | nil
 function E.parse_envvar(Opts)
+  -- api_key_cmd takes precedence over api_key_name. When it is set it is
+  -- authoritative: a failing command returns nil instead of silently falling
+  -- back to an environment variable.
+  if type(Opts.api_key_cmd) == "table" and #Opts.api_key_cmd > 0 then
+    local cmd_value = Utils.environment.parse_cmd(Opts.api_key_cmd, Opts._shellenv)
+    if cmd_value ~= nil then
+      vim.g.avante_login = true
+      return cmd_value
+    end
+    return nil
+  end
+
   -- First try the scoped version (e.g., AVANTE_ANTHROPIC_API_KEY)
   local scoped_key_name = nil
   if Opts.api_key_name and type(Opts.api_key_name) == "string" and Opts.api_key_name ~= "" then
@@ -177,6 +189,9 @@ function E.setup(opts)
     vim.g.avante_login = true
     return
   end
+
+  -- Commands are fetched lazily, so there is nothing to prompt for.
+  if type(opts.provider.api_key_cmd) == "table" and #opts.provider.api_key_cmd > 0 then return end
 
   if type(var) ~= "table" and vim.env[var] ~= nil then
     vim.g.avante_login = true
@@ -251,6 +266,7 @@ function E.require_api_key(provider)
   if protocol == "copilot" then return false end
   if protocol == "claude" and provider.auth_type == "subscription" then return false end
   if protocol == "openai" and provider.auth_type == "subscription" then return false end
+  if type(provider.api_key_cmd) == "table" and #provider.api_key_cmd > 0 then return true end
   return provider.api_key_name ~= nil and provider.api_key_name ~= ""
 end
 
@@ -323,6 +339,9 @@ M = setmetatable(M, {
     if rawget(t[k], "is_env_set") == nil then
       t[k].is_env_set = function()
         if not E.require_api_key(t[k]) then return true end
+        -- Command-backed keys are resolved lazily; running them here would
+        -- execute the command whenever the model selector lists providers.
+        if type(t[k].api_key_cmd) == "table" and #t[k].api_key_cmd > 0 then return true end
         if type(t[k].api_key_name) == "string" and t[k].api_key_name:match("^cmd:") then return true end
         local ok, result = pcall(t[k].parse_api_key)
         if not ok then return false end
@@ -334,9 +353,10 @@ M = setmetatable(M, {
       local provider_conf = M.parse_config(t[k])
       t[k].setup = function()
         if E.require_api_key(t[k]) then
-          if not (type(provider_conf.api_key_name) == "string" and provider_conf.api_key_name:match("^cmd:")) then
-            t[k].parse_api_key()
-          end
+          local has_cmd = type(provider_conf.api_key_cmd) == "table" and #provider_conf.api_key_cmd > 0
+          local has_legacy_cmd = type(provider_conf.api_key_name) == "string"
+            and provider_conf.api_key_name:match("^cmd:")
+          if not has_cmd and not has_legacy_cmd then t[k].parse_api_key() end
         end
         require("avante.tokenizers").setup(t[k].tokenizer_id)
       end

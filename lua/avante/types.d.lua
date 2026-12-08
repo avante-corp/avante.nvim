@@ -159,7 +159,8 @@ vim.g.avante_login = vim.g.avante_login
 ---@field proxy? string
 ---@field allow_insecure? boolean Allow insecure server connections
 ---@field api_key_name? string
----Either the name of the environment variable containing the API key (avante will try a variant prefixed with "AVANTE_" as well) or if the value starts with "cmd:", avante will run the command and retreive the key from its stdout
+---Environment variable holding the API key (avante will try a variant prefixed with "AVANTE_" as well), or a "cmd:..." string to run through a shell. Prefer `api_key_cmd` for commands.
+---@field api_key_cmd? string[] Command argv that prints the API key on its first stdout line. Runs without a shell and takes precedence over `api_key_name`
 ---@field _shellenv? string
 ---@field disable_tools? boolean disable if prompt consumes too many tokens
 ---@field entra? boolean
@@ -252,6 +253,7 @@ vim.g.avante_login = vim.g.avante_login
 ---@field setup fun(): nil
 ---@field is_env_set fun(): boolean
 ---@field api_key_name string Name of the environment variable
+---@field api_key_cmd? string[] Command argv that prints the API key, used instead of `api_key_name`
 ---@field tokenizer_id string | "gpt-4o"
 ---@field model? string
 ---@field context_window? integer
