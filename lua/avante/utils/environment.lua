@@ -57,4 +57,52 @@ function M.parse(key_name, override)
   return value
 end
 
+---Run a command given as an argv list and return the first line of its stdout.
+---Unlike `parse`, the arguments are passed directly to the process, without a
+---shell: globbing, `~` and `$VAR` are not expanded, so no quoting is needed.
+---@param argv string[]
+---@param override? string Environment variable that overrides the command
+---@return string | nil
+function M.parse_cmd(argv, override)
+  if type(argv) ~= "table" or #argv == 0 then return nil end
+
+  local cache_key = table.concat(argv, "\0")
+  if M.cache[cache_key] ~= nil then return M.cache[cache_key] end
+
+  if override ~= nil and override ~= "" then
+    local override_value = os.getenv(override)
+    if override_value ~= nil then
+      M.cache[cache_key] = override_value
+      return override_value
+    end
+  end
+
+  Utils.debug("running command:", table.concat(argv, " "))
+
+  local ok, result = pcall(vim.system, argv, { text = true })
+  if not ok then
+    Utils.debug("failed to run command:", tostring(result))
+    return nil
+  end
+
+  local ok_wait, completed = pcall(function() return result:wait() end)
+  if not ok_wait or completed == nil then
+    Utils.debug("failed to run command:", tostring(completed))
+    return nil
+  end
+
+  if completed.code ~= 0 then
+    Utils.debug("failed to get key: (error code " .. tostring(completed.code) .. ")\n" .. (completed.stdout or ""))
+    return nil
+  end
+
+  local stdout = completed.stdout or ""
+  local value = vim.trim(vim.split(stdout, "\n", { plain = true })[1] or "")
+  if value == "" then value = nil end
+
+  if value ~= nil then M.cache[cache_key] = value end
+
+  return value
+end
+
 return M
