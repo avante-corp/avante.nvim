@@ -901,6 +901,7 @@ Summaries are hidden by default, including those in saved history; token trackin
 > export AVANTE_CO_API_KEY=your-cohere-api-key
 > export AVANTE_AIHUBMIX_API_KEY=your-aihubmix-api-key
 > export AVANTE_MOONSHOT_API_KEY=your-moonshot-api-key
+> export AVANTE_INFERENCE_API_KEY=your-inference-net-api-key
 > ```
 >
 > **Global API Keys **

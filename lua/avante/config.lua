@@ -644,6 +644,16 @@ M._defaults = {
       api_key_name = "MISTRAL_API_KEY",
       extra_request_body = {},
     },
+    inference_net = {
+      __inherited_from = "openai",
+      use_response_api = false,
+      support_previous_response_id = false,
+      endpoint = "https://api.inference.net/v1",
+      model = "moonshotai/kimi-k3.1-pro",
+      context_window = 1048576,
+      api_key_name = "INFERENCE_API_KEY",
+      extra_request_body = {},
+    },
   },
   ---Specify the special dual_boost mode
   ---1. enabled: Whether to enable dual_boost mode. Default to false.
