@@ -97,6 +97,7 @@ function M.parse_cmd(argv, override)
   end
 
   local stdout = completed.stdout or ""
+  ---@type string|nil
   local value = vim.trim(vim.split(stdout, "\n", { plain = true })[1] or "")
   if value == "" then value = nil end
 
