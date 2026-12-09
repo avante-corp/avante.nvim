@@ -614,6 +614,16 @@ M._defaults = {
       api_key_name = "MOONSHOT_API_KEY",
       extra_request_body = {},
     },
+    malibu = {
+      __inherited_from = "openai",
+      use_response_api = false,
+      support_previous_response_id = false,
+      endpoint = "https://api.malibu.tech/v1",
+      model = "deepseek/deepseek-v4.1-flash",
+      context_window = 131072,
+      api_key_name = "MALIBU_API_KEY",
+      extra_request_body = {},
+    },
     xai = {
       __inherited_from = "openai",
       endpoint = "https://api.x.ai",
