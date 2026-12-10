@@ -25,6 +25,7 @@
 --- - SearXNG: `SEARXNG_API_URL`
 --- - Keenable: `KEENABLE_API_KEY` (optional; the public endpoint works without a key)
 --- - Parallel: `PARALLEL_API_KEY`
+--- - TinyFish: `TINYFISH_API_KEY`
 ---@brief ]]
 
 local Config = require("avante.config")
@@ -47,6 +48,7 @@ local curl = require("avante.utils.curl")
 ---| '"searxng"'
 ---| '"keenable"'
 ---| '"parallel"'
+---| '"tinyfish"'
 
 ---@alias WebSearchResponseFormatter fun(body: table): (string, string?)
 
@@ -800,6 +802,44 @@ local function web_search_parallel_func(input, opts)
   )
 end
 
+---@type AvanteLLMToolFunc<{ query: string }>
+---Expects TINYFISH_API_KEY in environment
+local function web_search_tinyfish_func(input, opts)
+  log_search("tinyfish", input, opts)
+  local api_key, api_key_err = get_api_key("TINYFISH_API_KEY")
+  if not api_key then return nil, api_key_err end
+  return request(
+    "GET",
+    "https://api.search.tinyfish.ai?" .. encode_query({ query = input.query }),
+    {
+      headers = {
+        ["Accept"] = "application/json",
+        ["X-API-Key"] = api_key,
+      },
+    },
+    opts,
+    function(body)
+      if type(body.results) ~= "table" then return "", nil end
+      local results = vim
+        .iter(body.results)
+        :filter(function(result) return type(result.url) == "string" and result.url ~= "" end)
+        :map(
+          ---@param result {title?: string, url: string, snippet?: string, site_name?: string, date?: string}
+          ---@return table<string, string>
+          function(result)
+            return {
+              title = nullable_string(result.title),
+              url = result.url,
+              snippet = nullable_string(result.snippet) or "",
+            }
+          end
+        )
+        :totable()
+      return vim.json.encode(results), nil
+    end
+  )
+end
+
 ---@param provider WebSearchProviderName
 ---@param func AvanteLLMToolFunc<{ query: string }>
 ---@return AvanteLLMTool
@@ -844,5 +884,6 @@ M.web_search_specstream = web_search_tool("specstream", web_search_specstream_fu
 M.web_search_searxng = web_search_tool("searxng", web_search_searxng_func)
 M.web_search_keenable = web_search_tool("keenable", web_search_keenable_func)
 M.web_search_parallel = web_search_tool("parallel", web_search_parallel_func)
+M.web_search_tinyfish = web_search_tool("tinyfish", web_search_tinyfish_func)
 
 return M
