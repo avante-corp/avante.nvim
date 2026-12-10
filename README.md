@@ -1307,10 +1307,11 @@ Avante's tools include some web search engines, currently support:
 - [SearXNG](https://searxng.github.io/searxng/)
 - [Keenable](https://keenable.ai/) (works without an API key)
 - [Parallel](https://docs.parallel.ai/search-api/search-quickstart)
+- [TinyFish](https://docs.tinyfish.ai/tinysearch)
 
 Each engine is exposed as its own tool (`web_search_tavily`, `web_search_serpapi`,
 `web_search_searchapi`, `web_search_google`, `web_search_kagi`, `web_search_brave`,
-`web_search_firecrawl`, `web_search_context`, `web_search_serply`, `web_search_outcrawl`, `web_search_sofya`, `web_search_specstream`, `web_search_searxng`, `web_search_keenable` and `web_search_parallel`). Shared settings remain under `web_search_engine`:
+`web_search_firecrawl`, `web_search_context`, `web_search_serply`, `web_search_outcrawl`, `web_search_sofya`, `web_search_specstream`, `web_search_searxng`, `web_search_keenable`, `web_search_parallel` and `web_search_tinyfish`). Shared settings remain under `web_search_engine`:
 
 ```lua
 web_search_engine = {
@@ -1337,6 +1338,7 @@ Environment variables required for providers:
 - SearXNG: `SEARXNG_API_URL` as the [API URL](https://docs.searxng.org/dev/search_api.html)
 - Keenable: optional `KEENABLE_API_KEY`; without it the free public endpoint is used
 - Parallel: `PARALLEL_API_KEY` as the [API key](https://platform.parallel.ai/settings?tab=api-keys)
+- TinyFish: `TINYFISH_API_KEY` as the [API key](https://agent.tinyfish.ai/api-keys)
 
 ## Custom prompts
 

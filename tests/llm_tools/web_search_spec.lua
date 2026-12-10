@@ -149,3 +149,86 @@ describe("web_search_parallel", function()
     assert.are.same({ { title = "Neovim", url = "https://neovim.io/", snippet = "" } }, vim.json.decode(result))
   end)
 end)
+describe("web_search_tinyfish", function()
+  it("sends the query with the key in a header and maps results to title, url and snippet", function()
+    Config.setup()
+    local parse = stub(Utils.environment, "parse", function() return "test-key" end)
+    local request = stub(
+      Curl,
+      "get",
+      function(url, opts)
+        opts.callback({
+          status = 200,
+          body = vim.json.encode({
+            query = "neovim editor",
+            results = {
+              {
+                position = 1,
+                url = "https://neovim.io/",
+                title = "Neovim",
+                snippet = "Vim-based editor",
+                site_name = "neovim.io",
+              },
+              { position = 2, title = "No link" },
+            },
+            total_results = 2,
+            page = 0,
+          }),
+        })
+      end
+    )
+
+    local result
+    WebSearch.web_search_tinyfish.func({ query = "neovim editor" }, { on_complete = function(r) result = r end })
+
+    local url, opts = unpack(request.calls[1].refs)
+    parse:revert()
+    request:revert()
+    assert.is_true(vim.wait(1000, function() return result ~= nil end), "web search did not complete")
+    assert.equals("https://api.search.tinyfish.ai?query=neovim%20editor&", url)
+    assert.equals("test-key", opts.headers["X-API-Key"])
+    assert.is_nil(url:find("test-key", 1, true))
+    assert.are.same(
+      { { title = "Neovim", url = "https://neovim.io/", snippet = "Vim-based editor" } },
+      vim.json.decode(result)
+    )
+  end)
+
+  it("treats a null snippet as empty and missing results as no results", function()
+    Config.setup()
+    local parse = stub(Utils.environment, "parse", function() return "test-key" end)
+    local bodies = {
+      '{"query":"neovim","results":[{"url":"https://neovim.io/","title":"Neovim","snippet":null}]}',
+      '{"query":"neovim"}',
+    }
+    local request = stub(
+      Curl,
+      "get",
+      function(_, opts) opts.callback({ status = 200, body = table.remove(bodies, 1) }) end
+    )
+
+    local first, second
+    WebSearch.web_search_tinyfish.func({ query = "neovim" }, { on_complete = function(r) first = r end })
+    WebSearch.web_search_tinyfish.func({ query = "neovim" }, { on_complete = function(r) second = r end })
+
+    parse:revert()
+    request:revert()
+    assert.is_true(vim.wait(1000, function() return first ~= nil and second ~= nil end), "web search did not complete")
+    assert.are.same({ { title = "Neovim", url = "https://neovim.io/", snippet = "" } }, vim.json.decode(first))
+    assert.equals("", second)
+  end)
+
+  it("reports a missing key without sending a request", function()
+    Config.setup()
+    local parse = stub(Utils.environment, "parse", function() return nil end)
+    local request = stub(Curl, "get")
+
+    local result, err = WebSearch.web_search_tinyfish.func({ query = "neovim" }, { on_complete = function() end })
+
+    parse:revert()
+    request:revert()
+    assert.is_nil(result)
+    assert.equals("Environment variable TINYFISH_API_KEY is not set", err)
+    assert.stub(request).was_not_called()
+  end)
+end)
