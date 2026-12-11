@@ -644,6 +644,18 @@ M._defaults = {
       api_key_name = "MISTRAL_API_KEY",
       extra_request_body = {},
     },
+    vuto = {
+      __inherited_from = "openai",
+      use_response_api = false,
+      support_previous_response_id = false,
+      endpoint = "https://vuto.ai/v2",
+      model = "vuto-2",
+      context_window = 524288,
+      api_key_name = "VUTO_API_KEY",
+      extra_request_body = {
+        max_tokens = 16384,
+      },
+    },
   },
   ---Specify the special dual_boost mode
   ---1. enabled: Whether to enable dual_boost mode. Default to false.

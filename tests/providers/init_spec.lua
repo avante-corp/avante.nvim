@@ -346,7 +346,7 @@ describe("providers", function()
 
     assert.same("chat", Providers.resolve_api_route(Providers.cerebras, nil))
     assert.same("chat", Providers.resolve_api_route(Providers.morph, nil))
-    for _, name in ipairs({ "azure", "deepseek", "zai", "mistral", "openrouter", "qwen" }) do
+    for _, name in ipairs({ "azure", "deepseek", "zai", "mistral", "openrouter", "qwen", "vuto" }) do
       local provider = Providers[name]
       assert.same("chat", Providers.resolve_api_route(provider), name)
       Config.providers["private_" .. name] = { __inherited_from = name }
@@ -358,6 +358,8 @@ describe("providers", function()
     assert.is_false(Providers.deepseek.support_previous_response_id)
     assert.same("responses", Providers.resolve_api_route(Providers.moonshot, nil))
     assert.same("https://open.bigmodel.cn/api/coding/paas/v4", Providers.zai.endpoint)
+    assert.same("https://vuto.ai/v2", Providers.vuto.endpoint)
+    assert.same(524288, Providers.vuto.context_window)
   end)
 
   it("defaults OpenAI to Responses regardless of the model", function()

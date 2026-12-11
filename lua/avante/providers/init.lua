@@ -119,6 +119,7 @@ local openai_dialects = {
   perplexity = true,
   together = true,
   venice = true,
+  vuto = true,
   xai = true,
   xiaomimimo = true,
   zai = true,
