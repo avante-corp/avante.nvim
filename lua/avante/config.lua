@@ -644,6 +644,15 @@ M._defaults = {
       api_key_name = "MISTRAL_API_KEY",
       extra_request_body = {},
     },
+    wowrouter = {
+      __inherited_from = "openai",
+      use_response_api = false,
+      support_previous_response_id = false,
+      endpoint = "https://api.wowrouter.org/v1",
+      model = "deepseek/deepseek-v4.1-flash-free",
+      context_window = 1048576,
+      api_key_name = "WOWROUTER_API_KEY",
+    },
   },
   ---Specify the special dual_boost mode
   ---1. enabled: Whether to enable dual_boost mode. Default to false.
