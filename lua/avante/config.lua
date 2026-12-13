@@ -598,6 +598,14 @@ M._defaults = {
       model = "claude-sonnet-5-5",
       api_key_name = "AIHUBMIX_API_KEY",
     },
+    martllm = {
+      __inherited_from = "openai",
+      use_response_api = false,
+      support_previous_response_id = false,
+      endpoint = "https://api.martllm.com/v1",
+      model = "deepseek/deepseek-v4.1-flash",
+      api_key_name = "MARTLLM_API_KEY",
+    },
     morph = {
       __inherited_from = "openai",
       use_response_api = false,
