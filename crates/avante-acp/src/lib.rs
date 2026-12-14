@@ -824,11 +824,19 @@ impl UserData for NativeClient {
         methods.add_method(
             "respond_elicitation",
             |lua, this, (request_id, response): (u64, LuaValue)| {
-                let response: CreateElicitationResponse = lua.from_value(response)?;
-                this.send(Command::RespondElicitation {
-                    request_id,
-                    response,
-                })
+                // A malformed answer must still settle the agent's request instead of
+                // failing the whole connection.
+                match lua.from_value::<CreateElicitationResponse>(response) {
+                    Ok(response) => this.send(Command::RespondElicitation {
+                        request_id,
+                        response,
+                    }),
+                    Err(error) => this.send(Command::RespondError {
+                        request_id,
+                        error: agent_client_protocol::Error::invalid_params()
+                            .data(format!("invalid elicitation response: {error}")),
+                    }),
+                }
             },
         );
         methods.add_method(

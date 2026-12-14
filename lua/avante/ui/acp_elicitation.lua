@@ -5,6 +5,13 @@ local Utils = require("avante.utils")
 ---@class avante.ui.ACPElicitation
 local M = {}
 
+---@class avante.ui.ACPElicitation.Choice
+---@field value? string|boolean
+---@field label string
+
+---@alias avante.ui.ACPElicitation.Value string|number|boolean|string[]
+---@alias avante.ui.ACPElicitation.Done fun(value: avante.ui.ACPElicitation.Value|nil, cancelled: boolean)
+
 local ANSWER = "Answer"
 local DECLINE = "Decline"
 local SKIP = "(skip)"
@@ -12,35 +19,42 @@ local DONE = "(done)"
 local YES = "Yes"
 local NO = "No"
 
----@param options table[]|nil
----@return {value: string, label: string}[]|nil
+---@param options avante.acp.ElicitationOption[]|nil
+---@return avante.ui.ACPElicitation.Choice[]|nil
 local function titled(options)
   if type(options) ~= "table" then return nil end
-  return vim.tbl_map(
-    function(option) return { value = option.const, label = option.title or option.const } end,
-    options
-  )
+  ---@type avante.ui.ACPElicitation.Choice[]
+  local choices = {}
+  for _, option in ipairs(options) do
+    table.insert(choices, { value = option.const, label = option.title or option.const })
+  end
+  return choices
 end
 
 ---@param values string[]|nil
----@return {value: string, label: string}[]|nil
+---@return avante.ui.ACPElicitation.Choice[]|nil
 local function untitled(values)
   if type(values) ~= "table" then return nil end
-  return vim.tbl_map(function(value) return { value = value, label = value } end, values)
+  ---@type avante.ui.ACPElicitation.Choice[]
+  local choices = {}
+  for _, value in ipairs(values) do
+    table.insert(choices, { value = value, label = value })
+  end
+  return choices
 end
 
----@param property table
----@return {value: string, label: string}[]|nil
+---@param property avante.acp.ElicitationProperty
+---@return avante.ui.ACPElicitation.Choice[]|nil
 local function single_choices(property) return titled(property.oneOf) or untitled(property.enum) end
 
----@param property table
----@return {value: string, label: string}[]|nil
+---@param property avante.acp.ElicitationProperty
+---@return avante.ui.ACPElicitation.Choice[]|nil
 local function multi_choices(property)
   local items = type(property.items) == "table" and property.items or {}
   return titled(items.anyOf) or untitled(items.enum)
 end
 
----@param property table
+---@param property avante.acp.ElicitationProperty|nil
 ---@return boolean
 function M.is_supported(property)
   if type(property) ~= "table" then return false end
@@ -50,7 +64,7 @@ function M.is_supported(property)
 end
 
 ---@param name string
----@param property table
+---@param property avante.acp.ElicitationProperty
 ---@return string
 local function field_prompt(name, property)
   local prompt = property.title or name
@@ -58,7 +72,7 @@ local function field_prompt(name, property)
   return prompt
 end
 
----@param property table
+---@param property avante.acp.ElicitationProperty
 ---@param text string
 ---@return string|number|nil value
 ---@return string|nil problem
@@ -70,7 +84,7 @@ local function parse_text(property, text)
     if property.maxLength and #text > property.maxLength then
       return nil, ("must be at most %d characters"):format(property.maxLength)
     end
-    return text
+    return text, nil
   end
   local number = tonumber(text)
   if not number then return nil, "must be a number" end
@@ -81,76 +95,117 @@ local function parse_text(property, text)
   if property.maximum and number > property.maximum then
     return nil, ("must be at most %s"):format(property.maximum)
   end
-  return number
+  return number, nil
 end
 
 ---@param prompt string
----@param property table
+---@param property avante.acp.ElicitationProperty
 ---@param required boolean
----@param done fun(value: any, cancelled: boolean)
+---@param done avante.ui.ACPElicitation.Done
 local function ask_text(prompt, property, required, done)
   local default = property.default ~= nil and tostring(property.default) or nil
-  vim.ui.input({ prompt = prompt .. ": ", default = default }, function(text)
-    if text == nil then return done(nil, true) end
-    if text == "" and not required then return done(nil, false) end
-    local value, problem = parse_text(property, text)
-    if problem then
-      Utils.warn(prompt .. " " .. problem)
-      return ask_text(prompt, property, required, done)
+  vim.ui.input(
+    { prompt = prompt .. ": ", default = default },
+    ---@param text string|nil
+    function(text)
+      if text == nil then
+        done(nil, true)
+      elseif text == "" and not required then
+        done(nil, false)
+      else
+        local value, problem = parse_text(property, text)
+        if problem then
+          Utils.warn(prompt .. " " .. problem)
+          ask_text(prompt, property, required, done)
+        else
+          done(value, false)
+        end
+      end
     end
-    done(value, false)
-  end)
+  )
 end
 
 ---@param prompt string
----@param choices {value: any, label: string}[]
+---@param choices avante.ui.ACPElicitation.Choice[]
 ---@param required boolean
----@param done fun(value: any, cancelled: boolean)
+---@param done avante.ui.ACPElicitation.Done
 local function ask_choice(prompt, choices, required, done)
   local items = vim.list_extend({}, choices)
   if not required then table.insert(items, { label = SKIP }) end
-  vim.ui.select(items, { prompt = prompt, format_item = function(item) return item.label end }, function(item)
-    if item == nil then return done(nil, true) end
-    done(item.value, false)
-  end)
+  vim.ui.select(
+    items,
+    { prompt = prompt, format_item = function(item) return item.label end },
+    ---@param item avante.ui.ACPElicitation.Choice|nil
+    function(item)
+      if item == nil then
+        done(nil, true)
+      else
+        done(item.value, false)
+      end
+    end
+  )
 end
 
 ---@param prompt string
----@param property table
+---@param property avante.acp.ElicitationProperty
 ---@param required boolean
----@param done fun(value: any, cancelled: boolean)
+---@param done avante.ui.ACPElicitation.Done
 local function ask_multi(prompt, property, required, done)
-  local remaining = vim.list_extend({}, multi_choices(property))
+  local remaining = vim.list_extend({}, multi_choices(property) or {})
+  ---@type string[]
   local picked = {}
   local min_items = property.minItems or (required and 1 or 0)
   local function step()
-    if #remaining == 0 or (property.maxItems and #picked >= property.maxItems) then return done(picked, false) end
+    if #remaining == 0 or (property.maxItems and #picked >= property.maxItems) then
+      done(picked, false)
+      return
+    end
     local items = vim.list_extend({}, remaining)
     if #picked >= min_items then table.insert(items, { label = DONE }) end
-    vim.ui.select(items, { prompt = prompt, format_item = function(item) return item.label end }, function(item)
-      if item == nil then return done(nil, true) end
-      if item.value == nil then return done(#picked > 0 and picked or nil, false) end
-      table.insert(picked, item.value)
-      remaining = vim.tbl_filter(function(choice) return choice.value ~= item.value end, remaining)
-      step()
-    end)
+    vim.ui.select(
+      items,
+      { prompt = prompt, format_item = function(item) return item.label end },
+      ---@param item avante.ui.ACPElicitation.Choice|nil
+      function(item)
+        if item == nil then
+          done(nil, true)
+        elseif item.value == nil then
+          done(#picked > 0 and picked or nil, false)
+        else
+          local value = tostring(item.value)
+          table.insert(picked, value)
+          remaining = vim.tbl_filter(
+            ---@param choice avante.ui.ACPElicitation.Choice
+            ---@return boolean
+            function(choice) return choice.value ~= value end,
+            remaining
+          )
+          step()
+        end
+      end
+    )
   end
   step()
 end
 
 ---@param name string
----@param property table
+---@param property avante.acp.ElicitationProperty
 ---@param required boolean
----@param done fun(value: any, cancelled: boolean)
+---@param done avante.ui.ACPElicitation.Done
 local function ask_field(name, property, required, done)
   local prompt = field_prompt(name, property)
   if property.type == "boolean" then
-    return ask_choice(prompt, { { value = true, label = YES }, { value = false, label = NO } }, required, done)
+    ask_choice(prompt, { { value = true, label = YES }, { value = false, label = NO } }, required, done)
+  elseif property.type == "array" then
+    ask_multi(prompt, property, required, done)
+  else
+    local choices = property.type == "string" and single_choices(property) or nil
+    if choices then
+      ask_choice(prompt, choices, required, done)
+    else
+      ask_text(prompt, property, required, done)
+    end
   end
-  if property.type == "array" then return ask_multi(prompt, property, required, done) end
-  local choices = property.type == "string" and single_choices(property)
-  if choices then return ask_choice(prompt, choices, required, done) end
-  ask_text(prompt, property, required, done)
 end
 
 ---Asks the user to answer, decline or dismiss a form elicitation.
@@ -159,42 +214,58 @@ end
 ---@param callback fun(response: avante.acp.ElicitationResponse)
 function M.ask(request, callback)
   local schema = type(request.requestedSchema) == "table" and request.requestedSchema or {}
+  ---@type table<string, avante.acp.ElicitationProperty>
   local properties = type(schema.properties) == "table" and schema.properties or {}
+  ---@type table<string, boolean>
   local required = {}
   for _, name in ipairs(schema.required or {}) do
     required[name] = true
   end
+  ---@type string[]
   local names = vim.tbl_keys(properties)
   table.sort(names)
   for _, name in ipairs(names) do
     if not M.is_supported(properties[name]) then
       Utils.warn(("ACP agent asked for a form field avante cannot show (%s); declining"):format(name))
-      return callback({ action = "decline" })
+      callback({ action = "decline" })
+      return
     end
   end
 
+  ---@type table<string, avante.ui.ACPElicitation.Value>
   local content = {}
   local index = 0
   local function next_field()
     index = index + 1
     local name = names[index]
-    if not name then return callback({ action = "accept", content = content }) end
+    if not name then
+      callback({ action = "accept", content = content })
+      return
+    end
     ask_field(name, properties[name], required[name] == true, function(value, cancelled)
-      if cancelled then return callback({ action = "cancel" }) end
+      if cancelled then
+        callback({ action = "cancel" })
+        return
+      end
       if value ~= nil then content[name] = value end
       next_field()
     end)
   end
 
-  vim.ui.select({ ANSWER, DECLINE }, { prompt = request.message }, function(choice)
-    if choice == ANSWER then
-      next_field()
-    elseif choice == DECLINE then
-      callback({ action = "decline" })
-    else
-      callback({ action = "cancel" })
+  vim.ui.select(
+    { ANSWER, DECLINE },
+    { prompt = request.message },
+    ---@param choice string|nil
+    function(choice)
+      if choice == ANSWER then
+        next_field()
+      elseif choice == DECLINE then
+        callback({ action = "decline" })
+      else
+        callback({ action = "cancel" })
+      end
     end
-  end)
+  )
 end
 
 return M

@@ -117,12 +117,31 @@
 ---@alias avante.acp.ConfigCallback fun(options: avante.acp.ConfigOption[]|nil, err: avante.acp.ACPError|nil)
 ---@alias avante.acp.PromptCallback fun(result: avante.acp.PromptResult|nil, err: avante.acp.ACPError|nil)
 
+---@class avante.acp.ElicitationOption
+---@field const string
+---@field title? string
+
+---@class avante.acp.ElicitationProperty
+---@field type string
+---@field title? string
+---@field description? string
+---@field default? string|number|boolean|string[]
+---@field enum? string[]
+---@field oneOf? avante.acp.ElicitationOption[]
+---@field items? {enum?: string[], anyOf?: avante.acp.ElicitationOption[]}
+---@field minLength? integer
+---@field maxLength? integer
+---@field minimum? number
+---@field maximum? number
+---@field minItems? integer
+---@field maxItems? integer
+
 ---@class avante.acp.ElicitationRequest
 ---@field sessionId string
 ---@field toolCallId? string
 ---@field mode "form"
 ---@field message string
----@field requestedSchema {type: "object", title?: string, description?: string, properties: table<string, table>, required?: string[]}
+---@field requestedSchema {type: "object", title?: string, description?: string, properties: table<string, avante.acp.ElicitationProperty>, required?: string[]}
 
 ---@class avante.acp.ElicitationResponse
 ---@field action "accept"|"decline"|"cancel"

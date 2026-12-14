@@ -123,7 +123,10 @@ fn main() {
             )
             .expect("scenario marker must be writable");
             pending_client_responses -= 1;
-            assert_eq!(pending_client_responses, 0, "URL-mode reply must arrive first");
+            assert_eq!(
+                pending_client_responses, 0,
+                "URL-mode reply must arrive first"
+            );
             respond(
                 &mut stdout,
                 pending_prompt_id.take().as_deref().unwrap(),
