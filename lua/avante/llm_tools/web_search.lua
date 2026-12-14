@@ -24,6 +24,7 @@
 --- - SearXNG: `SEARXNG_API_URL`
 --- - Keenable: `KEENABLE_API_KEY` (optional; the public endpoint works without a key)
 --- - Parallel: `PARALLEL_API_KEY`
+--- - Spider: `SPIDER_API_KEY`
 ---@brief ]]
 
 local Config = require("avante.config")
@@ -45,6 +46,7 @@ local curl = require("avante.utils.curl")
 ---| '"searxng"'
 ---| '"keenable"'
 ---| '"parallel"'
+---| '"spider"'
 
 ---@alias WebSearchResponseFormatter fun(body: table): (string, string?)
 
@@ -83,15 +85,20 @@ end
 ---@param request_opts table
 ---@param opts AvanteLLMToolFuncOpts
 ---@param formatter WebSearchResponseFormatter
+---@param status_formatter? fun(status: integer, body: string): (boolean, string?, string?) handles a non-2xx status when it returns true
 ---@return string? result
 ---@return string? error
-local function request(method, url, request_opts, opts, formatter)
+local function request(method, url, request_opts, opts, formatter, status_formatter)
   local send = method == "GET" and curl.get or curl.post
   local curl_opts = vim.tbl_extend("force", request_opts, {
     proxy = Config.web_search_engine.proxy,
     callback = vim.schedule_wrap(function(resp)
       local ok, result, format_err = pcall(function()
         if resp.status < 200 or resp.status >= 300 then
+          if status_formatter then
+            local handled, status_result, status_err = status_formatter(resp.status, resp.body)
+            if handled then return status_result, status_err end
+          end
           return nil, string.format("Search returned HTTP status %d", resp.status)
         end
         return formatter(vim.json.decode(resp.body))
@@ -695,6 +702,72 @@ local function web_search_parallel_func(input, opts)
   )
 end
 
+---@param body table
+---@return string result
+---@return string? error
+local function spider_format(body)
+  local content = type(body.content) == "table" and body.content or {}
+  if body.degraded == true and #content == 0 then return "", "Spider search is degraded and returned no results" end
+  local results = vim
+    .iter(content)
+    :map(
+      ---@param result {title?: string, url?: string, description?: string}
+      ---@return table<string, string>
+      function(result)
+        return {
+          title = nullable_string(result.title),
+          url = nullable_string(result.url),
+          snippet = nullable_string(result.description),
+        }
+      end
+    )
+    :totable()
+  return vim.json.encode(results), nil
+end
+
+local SPIDER_STATUS_ERRORS = {
+  [401] = "Spider returned HTTP 401: invalid API key",
+  [402] = "Spider returned HTTP 402: out of credits",
+  [403] = "Spider returned HTTP 403: invalid API key",
+  [429] = "Spider returned HTTP 429: rate limited",
+}
+
+---@type AvanteLLMToolFunc<{ query: string }>
+---Expects SPIDER_API_KEY in environment
+local function web_search_spider_func(input, opts)
+  log_search("spider", input, opts)
+  local api_key, api_key_err = get_api_key("SPIDER_API_KEY")
+  if not api_key then return nil, api_key_err end
+  return request(
+    "POST",
+    "https://api.spider.cloud/search",
+    {
+      headers = {
+        ["Content-Type"] = "application/json",
+        ["Authorization"] = "Bearer " .. api_key,
+      },
+      body = vim.json.encode({
+        search = input.query,
+        num = 10,
+        fetch_page_content = false,
+      }),
+    },
+    opts,
+    spider_format,
+    function(status, raw_body)
+      if SPIDER_STATUS_ERRORS[status] then return true, nil, SPIDER_STATUS_ERRORS[status] end
+      if status == 404 then
+        -- a 404 with an empty content list is a confirmed empty result
+        local ok, body = pcall(vim.json.decode, raw_body)
+        if ok and type(body) == "table" and type(body.content) == "table" and #body.content == 0 then
+          return true, spider_format(body)
+        end
+      end
+      return false
+    end
+  )
+end
+
 ---@param provider WebSearchProviderName
 ---@param func AvanteLLMToolFunc<{ query: string }>
 ---@return AvanteLLMTool
@@ -738,5 +811,6 @@ M.web_search_specstream = web_search_tool("specstream", web_search_specstream_fu
 M.web_search_searxng = web_search_tool("searxng", web_search_searxng_func)
 M.web_search_keenable = web_search_tool("keenable", web_search_keenable_func)
 M.web_search_parallel = web_search_tool("parallel", web_search_parallel_func)
+M.web_search_spider = web_search_tool("spider", web_search_spider_func)
 
 return M

@@ -874,10 +874,11 @@ Avante 的工具包括一些 Web 搜索引擎，目前支持：
 - [Sofya](https://sofya.co/docs)
 - [SearXNG](https://searxng.github.io/searxng/)
 - [Keenable](https://keenable.ai/)（无需 API key）
+- [Spider](https://spider.cloud/docs/api#search)
 
 每个搜索引擎都作为独立工具提供（`web_search_tavily`、`web_search_serpapi`、
 `web_search_searchapi`、`web_search_google`、`web_search_kagi`、`web_search_brave`、
-`web_search_firecrawl`、`web_search_serply`、`web_search_outcrawl`、`web_search_sofya`、`web_search_specstream`、`web_search_searxng` 和 `web_search_keenable`）。共享设置仍位于 `web_search_engine` 下：
+`web_search_firecrawl`、`web_search_serply`、`web_search_outcrawl`、`web_search_sofya`、`web_search_specstream`、`web_search_searxng`、`web_search_keenable` 和 `web_search_spider`）。共享设置仍位于 `web_search_engine` 下：
 
 ```lua
 web_search_engine = {
@@ -900,6 +901,7 @@ web_search_engine = {
 - Outcrawl: `OUTCRAWL_API_KEY` 作为 [API 密钥](https://outcrawl.ai/docs/account/api-keys)
 - Sofya: `SOFYA_API_KEY` 作为 [API 密钥](https://sofya.co/dashboard)
 - SearXNG: `SEARXNG_API_URL` 作为 [API URL](https://docs.searxng.org/dev/search_api.html)
+- Spider: `SPIDER_API_KEY` 作为 [API 密钥](https://spider.cloud/api-keys)
 
 ## 禁用工具
 

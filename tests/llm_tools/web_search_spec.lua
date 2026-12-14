@@ -149,3 +149,61 @@ describe("web_search_parallel", function()
     assert.are.same({ { title = "Neovim", url = "https://neovim.io/", snippet = "" } }, vim.json.decode(result))
   end)
 end)
+describe("web_search_spider", function()
+  ---@param status integer
+  ---@param body string
+  local function run(status, body)
+    Config.setup()
+    local parse = stub(Utils.environment, "parse", function() return "test-key" end)
+    local request = stub(Curl, "post", function(_, opts) opts.callback({ status = status, body = body }) end)
+    local done, result, err = false, nil, nil
+    WebSearch.web_search_spider.func({ query = "neovim" }, {
+      on_complete = function(r, e)
+        result = r
+        err = e
+        done = true
+      end,
+    })
+    local url, opts = unpack(request.calls[1].refs)
+    parse:revert()
+    request:revert()
+    assert.is_true(vim.wait(1000, function() return done end), "web search did not complete")
+    return result, err, url, opts
+  end
+
+  it("posts the query and maps results to title, url and snippet", function()
+    local result, err, url, opts = run(
+      200,
+      vim.json.encode({
+        content = { { url = "https://neovim.io/", title = "Neovim", description = "Vim-based editor" } },
+      })
+    )
+    assert.is_nil(err)
+    assert.equals("https://api.spider.cloud/search", url)
+    assert.equals("Bearer test-key", opts.headers["Authorization"])
+    assert.are.same({ search = "neovim", num = 10, fetch_page_content = false }, vim.json.decode(opts.body))
+    assert.are.same(
+      { { title = "Neovim", url = "https://neovim.io/", snippet = "Vim-based editor" } },
+      vim.json.decode(result)
+    )
+  end)
+
+  it("returns zero results for a 404 with empty content", function()
+    local result, err = run(404, vim.json.encode({ content = {} }))
+    assert.is_nil(err)
+    assert.are.same({}, vim.json.decode(result))
+  end)
+
+  it("returns an error when the search is degraded with no content", function()
+    local _, err = run(200, vim.json.encode({ content = {}, degraded = true }))
+    assert.is_not_nil(err)
+  end)
+
+  it("names the status for a bad key, no credits and rate limiting", function()
+    for _, status in ipairs({ 401, 402, 403, 429 }) do
+      local result, err = run(status, "{}")
+      assert.is_nil(result)
+      assert.is_truthy(err:find(tostring(status), 1, true))
+    end
+  end)
+end)
