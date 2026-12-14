@@ -1,10 +1,11 @@
 mod worker;
 
 use agent_client_protocol::v1::schema::{
-    CloseSessionRequest, ContentBlock, DeleteSessionRequest, ListSessionsRequest,
-    LoadSessionRequest, McpServer, NewSessionRequest, PromptRequest, ResumeSessionRequest,
-    SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory, SessionConfigOptionValue,
-    SessionConfigSelectOption, SessionConfigSelectOptions, SessionModeState,
+    CloseSessionRequest, ContentBlock, CreateElicitationResponse, DeleteSessionRequest,
+    ListSessionsRequest, LoadSessionRequest, McpServer, NewSessionRequest, PromptRequest,
+    ResumeSessionRequest, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
+    SessionConfigOptionValue, SessionConfigSelectOption, SessionConfigSelectOptions,
+    SessionModeState,
 };
 use mlua::prelude::*;
 use mlua::{LuaSerdeExt, UserData, UserDataMethods};
@@ -32,6 +33,8 @@ struct ClientConfig {
     read_text_file: bool,
     #[serde(default)]
     write_text_file: bool,
+    #[serde(default)]
+    elicitation: bool,
     #[serde(default = "default_session_close_timeout_ms")]
     session_close_timeout_ms: u64,
 }
@@ -152,6 +155,10 @@ enum Command {
     RespondPermission {
         request_id: u64,
         option_id: Option<String>,
+    },
+    RespondElicitation {
+        request_id: u64,
+        response: CreateElicitationResponse,
     },
     RespondRead {
         request_id: u64,
@@ -473,6 +480,11 @@ enum Event {
         config_value: Option<ConfigValueChange>,
     },
     PermissionRequest {
+        #[serde(rename = "requestId")]
+        request_id: u64,
+        request: serde_json::Value,
+    },
+    ElicitationRequest {
         #[serde(rename = "requestId")]
         request_id: u64,
         request: serde_json::Value,
@@ -806,6 +818,16 @@ impl UserData for NativeClient {
                 this.send(Command::RespondPermission {
                     request_id,
                     option_id,
+                })
+            },
+        );
+        methods.add_method(
+            "respond_elicitation",
+            |lua, this, (request_id, response): (u64, LuaValue)| {
+                let response: CreateElicitationResponse = lua.from_value(response)?;
+                this.send(Command::RespondElicitation {
+                    request_id,
+                    response,
                 })
             },
         );
