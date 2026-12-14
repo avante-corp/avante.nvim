@@ -3577,12 +3577,52 @@ avante.acp.PromptCallback                            *avante.acp.PromptCallback*
         fun(result:avante.acp.PromptResult|nil,err:avante.acp.ACPError|nil)
 
 
+avante.acp.ElicitationOption                      *avante.acp.ElicitationOption*
+
+    Fields: ~
+        {const}   (string)
+        {title?}  (string)
+
+
+avante.acp.ElicitationProperty                  *avante.acp.ElicitationProperty*
+
+    Fields: ~
+        {type}          (string)
+        {title?}        (string)
+        {description?}  (string)
+        {default?}      (string|number|boolean|string[])
+        {enum?}         (string[])
+        {oneOf?}        (avante.acp.ElicitationOption[])
+        {items?}        ({enum?:string[],anyOf?:avante.acp.ElicitationOption[]})
+        {minLength?}    (integer)
+        {maxLength?}    (integer)
+        {minimum?}      (number)
+        {maximum?}      (number)
+        {minItems?}     (integer)
+        {maxItems?}     (integer)
+
+
+avante.acp.ElicitationRequest                    *avante.acp.ElicitationRequest*
+
+    Fields: ~
+        {sessionId}    (string)
+        {toolCallId?}  (string)
+        {mode}         ()
+
+
+avante.acp.ElicitationResponse                  *avante.acp.ElicitationResponse*
+
+    Fields: ~
+        {action}  ()
+
+
 ACPHandlers                                                        *ACPHandlers*
 
     Fields: ~
         {on_session_update?}      (fun(update:table))
         {on_config_change?}       (fun())
         {on_request_permission?}  (fun(tool_call:avante.acp.ToolCall,options:avante.acp.PermissionOption[],callback:fun(option_id:string|nil)))
+        {on_elicitation?}         (fun(request:avante.acp.ElicitationRequest,callback:fun(response:avante.acp.ElicitationResponse|nil)))
         {on_read_file?}           (fun(path:string,line:integer|nil,limit:integer|nil,callback:fun(content:string),error_callback:fun(message:string,kind?:string)))
         {on_write_file?}          (fun(path:string,content:string,callback:fun(error_message?:string)))
         {on_error?}               (fun(error:avante.acp.ACPError))
