@@ -4,7 +4,7 @@ local env = vim.env
 
 local M = {}
 
-local uname = uv.os_uname() -- { sysname, release, version, machine }
+local uname = uv.os_uname() or {} -- { sysname, release, version, machine }
 local sysname = (uname.sysname or ""):upper()
 
 -- Helpers

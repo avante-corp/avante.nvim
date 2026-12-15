@@ -66,8 +66,7 @@ function M.open(bufnr, cb, session_id, on_no_match)
     provider_opts = vim.deepcopy(Config.selector.provider_opts or {}),
     title = "Avante History (Select, then choose action)", -- Updated title
     default_query = session_id,
-    items = vim
-      .iter(selector_items)
+    items = Utils.iter(selector_items)
       :map(
         ---@param item {filename: string, name: string}
         ---@return avante.ui.SelectorItem

@@ -66,7 +66,7 @@ local function pasted_line_to_path(line)
   local quote = line:sub(1, 1)
   if (quote == "'" or quote == '"') and line:sub(-1) == quote and #line >= 2 then line = line:sub(2, -2) end
   if line:match("^file://") then
-    local ok, fname = pcall(vim.uri_to_fname, line)
+    local ok, fname = pcall(Utils.uri.to_fname, line)
     if not ok then return nil end
     line = fname
   end

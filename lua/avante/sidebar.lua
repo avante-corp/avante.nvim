@@ -707,8 +707,7 @@ local function generate_display_content(replacement)
     if last_think_tag_end_line == 0 then last_think_tag_end_line = #lines + 1 end
     local thinking_content_lines =
       vim.list_slice(lines, replacement.last_think_tag_start_line + 2, last_think_tag_end_line - 1)
-    local formatted_thinking_content_lines = vim
-      .iter(thinking_content_lines)
+    local formatted_thinking_content_lines = Utils.iter(thinking_content_lines)
       :map(function(line)
         if Utils.trim_spaces(line) == "" then return line end
         return string.format("  > %s", line)
@@ -874,13 +873,22 @@ local function insert_conflict_contents(bufnr, snippets)
     end
     table.insert(result, "=======")
 
+    ---@type string[]
     local snippet_lines = vim.split(snippet.content, "\n")
 
     if #snippet_lines > 0 then
       local new_first_line_indentation = Utils.get_indentation(snippet_lines[1])
       if #old_first_line_indentation > #new_first_line_indentation then
         local line_indentation = old_first_line_indentation:sub(#new_first_line_indentation + 1)
-        snippet_lines = vim.iter(snippet_lines):map(function(line) return line_indentation .. line end):totable()
+        ---@type string[]
+        local indented_lines = Utils.iter(snippet_lines)
+          :map(
+            ---@param line string
+            ---@return string
+            function(line) return line_indentation .. line end
+          )
+          :totable()
+        snippet_lines = indented_lines
       end
     end
 
@@ -1836,9 +1844,9 @@ function Sidebar:resize()
   for _, container in pairs(self.containers) do
     if container.winid and api.nvim_win_is_valid(container.winid) then
       if self.is_in_full_view then
-        api.nvim_win_set_width(container.winid, vim.o.columns - 1)
+        api.nvim_win_set_config(container.winid, { width = vim.o.columns - 1 })
       else
-        api.nvim_win_set_width(container.winid, Config.get_window_width())
+        api.nvim_win_set_config(container.winid, { width = Config.get_window_width() })
       end
     end
   end
@@ -1876,8 +1884,7 @@ end
 function Sidebar:toggle_code_window()
   -- Collect all windows that do not belong to the sidebar
   ---@type integer[]
-  local winids = vim
-    .iter(api.nvim_tabpage_list_wins(self.id))
+  local winids = Utils.iter(api.nvim_tabpage_list_wins(self.id))
     :filter(function(winid) return not self:is_sidebar_winid(winid) end)
     :totable()
 
@@ -1886,8 +1893,8 @@ function Sidebar:toggle_code_window()
     for _, winid in ipairs(winids) do
       local old_size = self.win_size_store[winid]
       if old_size then
-        api.nvim_win_set_width(winid, old_size.width)
-        api.nvim_win_set_height(winid, old_size.height)
+        api.nvim_win_set_config(winid, { width = old_size.width })
+        api.nvim_win_set_config(winid, { height = old_size.height })
       end
     end
   else
@@ -1906,10 +1913,10 @@ function Sidebar:toggle_code_window()
     end
 
     if self:get_layout() == "vertical" then
-      api.nvim_win_set_width(self.code.winid, 0)
-      api.nvim_win_set_width(self.containers.result.winid, vim.o.columns - 1)
+      api.nvim_win_set_config(self.code.winid, { width = 1 })
+      api.nvim_win_set_config(self.containers.result.winid, { width = vim.o.columns - 1 })
     else
-      api.nvim_win_set_height(self.containers.result.winid, vim.o.lines)
+      api.nvim_win_set_config(self.containers.result.winid, { height = vim.o.lines })
     end
   end
 
@@ -2365,7 +2372,7 @@ local function render_message(message, messages, ctx)
   end
   if message.message.role == "user" then
     local lines = vim.split(text, "\n")
-    lines = vim.iter(lines):map(function(line) return "> " .. line end):totable()
+    lines = Utils.iter(lines):map(function(line) return "> " .. line end):totable()
     text = table.concat(lines, "\n")
     return text
   end
@@ -2905,7 +2912,7 @@ function Sidebar:add_history_messages(messages, opts)
     and messages[1].state == "generated"
   then
     local first_msg_text = Render.message_to_text(messages[1], messages)
-    local lines_ = vim.iter(vim.split(first_msg_text, "\n")):filter(function(line) return line ~= "" end):totable()
+    local lines_ = Utils.iter(vim.split(first_msg_text, "\n")):filter(function(line) return line ~= "" end):totable()
     if #lines_ > 0 then
       chat_history.title = lines_[1]
       self:save_history(chat_history, bufnr, opts.project_root)
@@ -3126,14 +3133,14 @@ function Sidebar:get_history_messages_for_api(opts)
   opts = opts or {}
   local chat_history = opts.history or self.chat_history
   if chat_history == nil then return {} end
+  ---@type avante.HistoryMessage[]
   local messages = History.get_history_messages(chat_history)
 
   -- Scan the initial set of messages, filtering out "uninteresting" ones, but also
   -- check if the last message mentioned in the chat memory is actually present.
   local last_message = chat_history.memory and chat_history.memory.last_message_uuid
   local last_message_present = false
-  messages = vim
-    .iter(messages)
+  messages = Utils.iter(messages)
     :filter(function(message)
       if message.just_for_display or message.is_compacted then return false end
       if not opts.all then
@@ -3148,16 +3155,21 @@ function Sidebar:get_history_messages_for_api(opts)
     if last_message and last_message_present then
       -- Drop all old messages preceding the "last" one from the memory
       local last_message_seen = false
-      messages = vim
-        .iter(messages)
-        :filter(function(message)
-          if not last_message_seen then
-            if message.uuid == last_message then last_message_seen = true end
-            return false
+      ---@type avante.HistoryMessage[]
+      local recent_messages = Utils.iter(messages)
+        :filter(
+          ---@param message avante.HistoryMessage
+          ---@return boolean
+          function(message)
+            if not last_message_seen then
+              if message.uuid == last_message then last_message_seen = true end
+              return false
+            end
+            return true
           end
-          return true
-        end)
+        )
         :totable()
+      messages = recent_messages
     end
 
     if not Api.is_acp_provider() then
@@ -3297,7 +3309,7 @@ function Sidebar:handle_submit(request)
     end
     local cmds = Utils.get_commands(self)
     ---@type AvanteSlashCommand
-    local cmd = vim.iter(cmds):filter(function(cmd) return cmd.name == command end):totable()[1]
+    local cmd = Utils.iter(cmds):filter(function(cmd) return cmd.name == command end):totable()[1]
     if cmd then
       if cmd.callback then
         if command == "lines" then
@@ -3847,8 +3859,8 @@ function Sidebar:adjust_result_container_layout()
 
   if self.is_in_full_view then width = vim.o.columns - 1 end
 
-  api.nvim_win_set_width(self.containers.result.winid, width)
-  api.nvim_win_set_height(self.containers.result.winid, height)
+  api.nvim_win_set_config(self.containers.result.winid, { width = math.max(1, width) })
+  api.nvim_win_set_config(self.containers.result.winid, { height = math.max(1, height) })
 end
 
 ---@param opts AskOptions
@@ -3970,21 +3982,21 @@ function Sidebar:adjust_selected_files_container_layout()
   if not Utils.is_valid_container(self.containers.selected_files, true) then return end
 
   local win_height = self:get_selected_files_container_height()
-  api.nvim_win_set_height(self.containers.selected_files.winid, win_height)
+  api.nvim_win_set_config(self.containers.selected_files.winid, { height = math.max(1, win_height) })
 end
 
 function Sidebar:adjust_selected_code_container_layout()
   if not Utils.is_valid_container(self.containers.selected_code, true) then return end
 
   local win_height = self:get_selected_code_container_height()
-  api.nvim_win_set_height(self.containers.selected_code.winid, win_height)
+  api.nvim_win_set_config(self.containers.selected_code.winid, { height = math.max(1, win_height) })
 end
 
 function Sidebar:adjust_todos_container_layout()
   if not Utils.is_valid_container(self.containers.todos, true) then return end
 
   local win_height = self:get_todos_container_height()
-  api.nvim_win_set_height(self.containers.todos.winid, win_height)
+  api.nvim_win_set_config(self.containers.todos.winid, { height = math.max(1, win_height) })
 end
 
 function Sidebar:create_selected_files_container()
@@ -4065,7 +4077,7 @@ function Sidebar:create_selected_files_container()
 
     Utils.lock_buf(selected_files_buf)
     local win_height = self:get_selected_files_container_height()
-    api.nvim_win_set_height(self.containers.selected_files.winid, win_height)
+    api.nvim_win_set_config(self.containers.selected_files.winid, { height = math.max(1, win_height) })
     self:render_header(
       self.containers.selected_files.winid,
       selected_files_buf,

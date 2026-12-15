@@ -75,7 +75,7 @@ local function encode_query(query_params)
   local query_string = ""
   for key, value in pairs(query_params) do
     ---@type string
-    query_string = query_string .. key .. "=" .. vim.uri_encode(value) .. "&"
+    query_string = query_string .. key .. "=" .. Utils.uri.encode(value, "rfc2396") .. "&"
   end
   return query_string
 end
@@ -151,8 +151,7 @@ local function web_search_serpapi_func(input, opts)
     function(body)
       if body.answer_box ~= nil and body.answer_box.result ~= nil then return body.answer_box.result, nil end
       if body.organic_results ~= nil then
-        local results = vim
-          .iter(body.organic_results)
+        local results = Utils.iter(body.organic_results)
           :map(
             ---@param result {title: string, link?: string, url?: string, snippet?: string, date?: string, description?: string, content?: string}
             ---@return table<string, string>
@@ -194,8 +193,7 @@ local function web_search_searchapi_func(input, opts)
     function(body)
       if body.answer_box ~= nil then return body.answer_box.result, nil end
       if body.organic_results ~= nil then
-        local results = vim
-          .iter(body.organic_results)
+        local results = Utils.iter(body.organic_results)
           :map(
             ---@param result {title: string, link?: string, url?: string, snippet?: string, date?: string, description?: string, content?: string}
             ---@return table<string, string>
@@ -243,8 +241,7 @@ local function web_search_google_func(input, opts)
     opts,
     function(body)
       if body.items ~= nil then
-        local results = vim
-          .iter(body.items)
+        local results = Utils.iter(body.items)
           :map(
             ---@param result {title: string, link?: string, url?: string, snippet?: string, date?: string, description?: string, content?: string}
             ---@return table<string, string>
@@ -283,8 +280,7 @@ local function web_search_kagi_func(input, opts)
     opts,
     function(body)
       if body.data ~= nil then
-        local results = vim
-          .iter(body.data)
+        local results = Utils.iter(body.data)
           :filter(
             ---@param result {t: integer}
             ---@return boolean
@@ -329,7 +325,7 @@ local function web_search_brave_func(input, opts)
     opts,
     function(body)
       if body.web == nil then return "", nil end
-      local results = vim.iter(body.web.results):map(
+      local results = Utils.iter(body.web.results):map(
         ---@param result {title: string, link?: string, url?: string, snippet?: string, date?: string, description?: string, content?: string}
         ---@return table<string, string>
         function(result)
@@ -370,8 +366,7 @@ local function web_search_firecrawl_func(input, opts)
     opts,
     function(body)
       if body.data == nil or body.data.web == nil then return "", nil end
-      local results = vim
-        .iter(body.data.web)
+      local results = Utils.iter(body.data.web)
         :map(
           ---@param result {title: string, link?: string, url?: string, snippet?: string, date?: string, description?: string, content?: string}
           ---@return table<string, string>
@@ -513,7 +508,7 @@ local function web_search_serply_func(input, opts)
     opts,
     function(body)
       if body.results == nil then return "", nil end
-      local results = vim
+      local results = Utils
         .iter(body.results)
         -- skip the occasional result whose link is not a page URL
         :filter(
@@ -560,8 +555,7 @@ local function web_search_outcrawl_func(input, opts)
     opts,
     function(body)
       if body.hits == nil then return "", body.message end
-      local results = vim
-        .iter(body.hits)
+      local results = Utils.iter(body.hits)
         :map(
           ---@param result {title: string, link?: string, url?: string, snippet?: string, date?: string, description?: string, content?: string}
           ---@return table<string, string>
@@ -603,8 +597,7 @@ local function web_search_specstream_func(input, opts)
         local err = type(body.error) == "table" and body.error.message or body.message
         return "", type(err) == "string" and err or nil
       end
-      local results = vim
-        .iter(data.sources)
+      local results = Utils.iter(data.sources)
         :map(
           ---@param result {title: string, link?: string, url?: string, snippet?: string, date?: string, description?: string, content?: string}
           ---@return table<string, string>
@@ -645,8 +638,7 @@ local function web_search_sofya_func(input, opts)
     opts,
     function(body)
       if body.results == nil then return "", body.detail end
-      local results = vim
-        .iter(body.results)
+      local results = Utils.iter(body.results)
         :map(
           ---@param result {title: string, link?: string, url?: string, snippet?: string, date?: string, description?: string, content?: string}
           ---@return table<string, string>
@@ -677,7 +669,7 @@ local function web_search_searxng_func(input, opts)
     opts,
     function(body)
       if body.results == nil then return "", nil end
-      local results = vim.iter(body.results):map(
+      local results = Utils.iter(body.results):map(
         ---@param result {title: string, link?: string, url?: string, snippet?: string, date?: string, description?: string, content?: string}
         ---@return table<string, string>
         function(result)
@@ -720,9 +712,12 @@ local function web_search_keenable_func(input, opts)
     opts,
     function(body)
       if body.results == nil then return "", nil end
-      local results = vim
-        .iter(body.results)
-        :filter(function(result) return type(result.url) == "string" and result.url ~= "" end)
+      local results = Utils.iter(body.results)
+        :filter(
+          ---@param result {title: string, url?: string, description?: string, snippet?: string}
+          ---@return boolean
+          function(result) return type(result.url) == "string" and result.url ~= "" end
+        )
         :map(
           ---@param result {title: string, url: string, description?: string, snippet?: string}
           ---@return table<string, string>
@@ -779,8 +774,7 @@ local function web_search_parallel_func(input, opts)
     opts,
     function(body)
       if type(body.results) ~= "table" then return "", nil end
-      local results = vim
-        .iter(body.results)
+      local results = Utils.iter(body.results)
         :map(
           ---@param result {title?: string, url?: string, excerpts?: string[]}
           ---@return table<string, string>

@@ -16,6 +16,9 @@ local LRUCache = require("avante.utils.lru_cache")
 ---@field environment avante.utils.environment
 ---@field lsp avante.utils.lsp
 ---@field logger avante.utils.promptLogger
+---@field iter avante.Iter
+---@field iter_pairs fun<K, V>(src: table<K, V>): avante.PairIter<K, V>
+---@field uri avante.utils.uri
 local M = {}
 
 setmetatable(M, {
@@ -325,11 +328,7 @@ function M.get_visual_selection_and_range()
     -- Extract partial content of the last line
     -- lines[#lines] = string.sub(lines[#lines], 1, end_col)
     -- Concatenate all lines in the selection into a string
-    if type(lines) == "table" then
-      content = table.concat(lines, "\n")
-    else
-      content = lines
-    end
+    content = table.concat(lines, "\n")
   end
   if not content then return nil end
   local filepath = fn.expand("%:p")
@@ -781,8 +780,7 @@ end
 ---@return string[] A new list of strings with line numbers prepended.
 function M.prepend_line_numbers(lines, start_line)
   start_line = start_line or 1
-  return vim
-    .iter(lines)
+  return M.iter(lines)
     :enumerate()
     :map(function(i, line) return string.format("L%d: %s", i + start_line, line) end)
     :totable()
@@ -792,7 +790,7 @@ end
 ---@param content string[]
 ---@return string[]
 function M.trim_line_numbers(content)
-  return vim.iter(content):map(function(line) return (line:gsub("^L%d+: ", "")) end):totable()
+  return M.iter(content):map(function(line) return (line:gsub("^L%d+: ", "")) end):totable()
 end
 
 ---Debounce a function call
@@ -1013,10 +1011,10 @@ function M.scan_directory(options)
     end
     return {}
   end
+  ---@type string[]
   local files = vim.split(result.stdout or "", "\n", { trimempty = true })
 
-  files = vim
-    .iter(files)
+  files = M.iter(files)
     :map(
       ---@param file string
       ---@return string
@@ -1028,14 +1026,19 @@ function M.scan_directory(options)
     :totable()
 
   if options.max_depth ~= nil and not cmd_supports_max_depth then
-    files = vim
-      .iter(files)
-      :filter(function(file)
-        local rel_path = M.filesystem.relative(directory, file, false)
-        local pieces = vim.split(rel_path, "[/\\]", { plain = false })
-        return #pieces <= options.max_depth
-      end)
+    ---@type string[]
+    local limited_files = M.iter(files)
+      :filter(
+        ---@param file string
+        ---@return boolean
+        function(file)
+          local rel_path = M.filesystem.relative(directory, file, false)
+          local pieces = vim.split(rel_path, "[/\\]", { plain = false })
+          return #pieces <= options.max_depth
+        end
+      )
       :totable()
+    files = limited_files
   end
 
   if options.add_dirs then

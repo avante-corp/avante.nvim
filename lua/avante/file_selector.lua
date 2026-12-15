@@ -54,8 +54,7 @@ local function get_project_filepaths(excluded_paths_set)
   excluded_paths_set = excluded_paths_set or {}
   local project_root = Utils.get_project_root()
   local files = Utils.scan_directory({ directory = project_root, add_dirs = true })
-  return vim
-    .iter(files)
+  return Utils.iter(files)
     :filter(function(path) return not excluded_paths_set[path] end)
     :map(function(path)
       local is_dir = vim.fn.isdirectory(path) == 1
@@ -184,8 +183,7 @@ function FileSelector:get_filepaths()
     end
   end)
 
-  return vim
-    .iter(file_info)
+  return Utils.iter(file_info)
     :map(function(info)
       local rel_path = Utils.filesystem.relative(project_root, info.path, false)
       if info.is_dir then rel_path = rel_path .. "/" end
@@ -317,8 +315,7 @@ function FileSelector:get_selected_filepaths() return vim.deepcopy(self.selected
 ---@return nil
 function FileSelector:add_quickfix_files()
   ---@type string[]
-  local quickfix_files = vim
-    .iter(vim.fn.getqflist({ items = 0 }).items)
+  local quickfix_files = Utils.iter(vim.fn.getqflist({ items = 0 }).items)
     :filter(function(item) return item.bufnr ~= 0 end)
     :map(function(item) return vim.api.nvim_buf_get_name(item.bufnr) end)
     :totable()

@@ -490,8 +490,8 @@ function M.retrieve(base_uri, query, on_complete)
         on_complete(nil, "Invalid RAG response")
         return
       end
-      jsn.sources = vim
-        .iter(jsn.sources)
+      ---@cast jsn AvanteRagServiceRetrieveResponse
+      jsn.sources = Utils.iter(jsn.sources)
         :map(function(source)
           local uri = M.to_local_uri(source.uri)
           return vim.tbl_deep_extend("force", source, { uri = uri })
@@ -562,9 +562,9 @@ function M.get_resources()
     Utils.error("Failed to get resources: " .. resp.body)
     return
   end
+  ---@type AvanteRagServiceResourceListResponse
   local jsn = vim.json.decode(resp.body)
-  jsn.resources = vim
-    .iter(jsn.resources)
+  jsn.resources = Utils.iter(jsn.resources)
     :map(function(resource)
       local uri = M.to_local_uri(resource.uri)
       return vim.tbl_deep_extend("force", resource, { uri = uri })

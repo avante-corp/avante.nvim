@@ -39,8 +39,7 @@ function Selector:new(opts)
   o.provider = opts.provider
   o.title = opts.title
   o.default_query = opts.default_query
-  o.items = vim
-    .iter(opts.items)
+  o.items = Utils.iter(opts.items)
     :map(
       ---@param item avante.ui.SelectorItem
       ---@return avante.ui.SelectorItem

@@ -90,9 +90,12 @@ function M:list_models(timeout)
     Utils.error("Failed to parse OpenAI-compatible model list response")
     return {}
   end
-  local models = vim
-    .iter(body.data)
-    :filter(function(model) return type(model) == "table" and type(model.id) == "string" end)
+  local models = Utils.iter(body.data)
+    :filter(
+      ---@param model table|string|number|boolean|userdata
+      ---@return boolean
+      function(model) return type(model) == "table" and type(model.id) == "string" end
+    )
     :map(
       ---@param model {id: string, created?: integer, owned_by?: string}
       ---@return AvanteProviderModel

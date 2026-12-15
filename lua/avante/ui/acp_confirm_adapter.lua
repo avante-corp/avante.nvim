@@ -1,3 +1,4 @@
+local iter = require("avante.utils.iter")
 local Highlights = require("avante.highlights")
 
 ---@class avante.ui.ConfirmAdapter
@@ -40,8 +41,7 @@ end
 ---@return avante.ui.ACPConfirmAdapter.ButtonOption[]
 function M.generate_buttons_for_acp_options(options)
   ---@type avante.ui.ACPConfirmAdapter.ButtonOption[]
-  local items = vim
-    .iter(options)
+  local items = iter(options)
     :map(function(item)
       ---@cast item avante.acp.PermissionOption
       local icon = item.kind == "allow_once" and "" or ""

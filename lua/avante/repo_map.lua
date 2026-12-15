@@ -59,7 +59,7 @@ function RepoMap._build_repo_map(project_root, file_ext)
     Utils.error("Failed to load avante_repo_map")
     return
   end
-  vim.iter(filepaths):each(function(filepath)
+  Utils.iter(filepaths):each(function(filepath)
     if not Utils.is_same_file_ext(file_ext, filepath) then return end
     local filetype = RepoMap.get_ts_lang(filepath)
     local lines = Utils.read_file_from_buf_or_disk(filepath)

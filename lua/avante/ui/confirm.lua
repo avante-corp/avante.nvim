@@ -90,21 +90,20 @@ function M:open()
   local keybindings_line_num = 5 + #vim.split(message, "\n")
   local buttons_line_num = 2 + #vim.split(message, "\n")
 
-  local content = vim
-    .iter({
-      "",
-      vim.tbl_map(
-        ---@param line string
-        ---@return string
-        function(line) return "  " .. line end,
-        vim.split(message, "\n")
-      ),
-      "",
-      buttons_line_content,
-      "",
-      "",
-      tostring(keybindings_line),
-    })
+  local content = Utils.iter({
+    "",
+    vim.tbl_map(
+      ---@param line string
+      ---@return string
+      function(line) return "  " .. line end,
+      vim.split(message, "\n")
+    ),
+    "",
+    buttons_line_content,
+    "",
+    "",
+    tostring(keybindings_line),
+  })
     :flatten()
     :totable()
 

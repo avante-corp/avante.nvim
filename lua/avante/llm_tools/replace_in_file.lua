@@ -595,8 +595,7 @@ Please make sure the diff is formatted correctly, and that the SEARCH/REPLACE bl
     for _, diff_block in ipairs(diff_blocks) do
       local start_line = diff_block.start_line + base_line_
       base_line_ = base_line_ + #diff_block.new_lines - #diff_block.old_lines
-      local deleted_virt_lines = vim
-        .iter(diff_block.old_lines)
+      local deleted_virt_lines = Utils.iter(diff_block.old_lines)
         :map(
           ---@param line string
           ---@return [string, string][]
@@ -676,7 +675,7 @@ Please make sure the diff is formatted correctly, and that the SEARCH/REPLACE bl
   local function get_unstable_diff_blocks(diff_blocks_)
     local new_diff_blocks = {}
     for _, diff_block in ipairs(diff_blocks_) do
-      local has = vim.iter(prev_diff_blocks):find(
+      local has = Utils.iter(prev_diff_blocks):find(
         ---@param prev_diff_block avante.ReplacementBlock
         ---@return boolean
         function(prev_diff_block)
@@ -708,8 +707,7 @@ Please make sure the diff is formatted correctly, and that the SEARCH/REPLACE bl
         })
       end
       if #new_lines == 0 then goto continue end
-      local virt_lines = vim
-        .iter(new_lines)
+      local virt_lines = Utils.iter(new_lines)
         :map(
           ---@param line string
           ---@return [string, string][]

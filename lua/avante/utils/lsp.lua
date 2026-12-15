@@ -1,3 +1,4 @@
+local iter = require("avante.utils.iter")
 ---@class avante.utils.lsp
 local M = {}
 
@@ -174,8 +175,7 @@ function M.get_diagnostics(bufnr)
       vim.diagnostic.severity.HINT,
     },
   })
-  return vim
-    .iter(diagnositcs)
+  return iter(diagnositcs)
     :map(
       ---@param diagnostic vim.Diagnostic
       ---@return AvanteDiagnostic

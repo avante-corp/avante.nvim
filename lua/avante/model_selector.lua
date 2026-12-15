@@ -57,8 +57,7 @@ local function create_model_entries(provider_name, provider_cfg, timeout, no_cac
     end
     if models then
       -- If list_models is defined, use it to create entries
-      res = vim
-        .iter(models)
+      res = Utils.iter(models)
         :map(
           ---@param model AvanteProviderModel
           ---@return avante.ModelSelectorEntry
@@ -78,7 +77,7 @@ local function create_model_entries(provider_name, provider_cfg, timeout, no_cac
     if type(list_models) == "function" and #res > 0 then return res end
   end
   if provider_cfg.model then
-    local seen = vim.iter(res):find(function(item) return item.model == provider_cfg.model end)
+    local seen = Utils.iter(res):find(function(item) return item.model == provider_cfg.model end)
     if not seen then
       table.insert(res, {
         name = provider_cfg.display_name or (provider_name .. "/" .. provider_cfg.model),
@@ -90,7 +89,7 @@ local function create_model_entries(provider_name, provider_cfg, timeout, no_cac
   end
   if provider_cfg.model_names then
     for _, model_name in ipairs(provider_cfg.model_names) do
-      local seen = vim.iter(res):find(function(item) return item.model == model_name end)
+      local seen = Utils.iter(res):find(function(item) return item.model == model_name end)
       if not seen then
         table.insert(res, {
           name = provider_cfg.display_name or (provider_name .. "/" .. model_name),
@@ -156,8 +155,7 @@ function M.open(all, timeout, no_cache, default_query)
     return
   end
 
-  local items = vim
-    .iter(models)
+  local items = Utils.iter(models)
     :map(
       ---@param item avante.ModelSelectorEntry
       ---@return avante.ui.SelectorItem
@@ -173,14 +171,14 @@ function M.open(all, timeout, no_cache, default_query)
   ---@type AvanteProvider?
   local current_provider = Config.providers[Config.provider]
   local current_model = current_provider and current_provider.model
-  local default_item = vim.iter(models):find(
+  local default_item = Utils.iter(models):find(
     function(item) return item.model == current_model and item.provider_name == Config.provider end
   )
 
   local function on_select(item_ids)
     if not item_ids then return end
     ---@type avante.ModelSelectorEntry?
-    local choice = vim.iter(models):find(function(item) return item.name == item_ids[1] end)
+    local choice = Utils.iter(models):find(function(item) return item.name == item_ids[1] end)
     if not choice then return end
 
     local sidebar = require("avante").get(false)
@@ -224,7 +222,7 @@ function M.open(all, timeout, no_cache, default_query)
     provider_opts = Config.selector.provider_opts,
     on_select = on_select,
     get_preview_content = function(item_id)
-      local model = vim.iter(models):find(function(item) return item.name == item_id end)
+      local model = Utils.iter(models):find(function(item) return item.name == item_id end)
       if not model then return "", "markdown" end
       return model.name, "markdown"
     end,

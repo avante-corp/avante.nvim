@@ -90,7 +90,7 @@ function M.detectors.lsp(buf)
   for _, client in ipairs(lsp_clients) do
     local workspace = client.config.workspace_folders
     for _, ws in ipairs(workspace or {}) do
-      roots[#roots + 1] = vim.uri_to_fname(ws.uri)
+      roots[#roots + 1] = Utils.uri.to_fname(ws.uri)
     end
     if client.root_dir then roots[#roots + 1] = client.root_dir end
   end

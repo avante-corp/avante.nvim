@@ -99,8 +99,7 @@ local already_set_highlights = {}
 
 function M.setup()
   if Config.behaviour.auto_set_highlight_group then
-    vim
-      .iter(Highlights)
+    Utils.iter_pairs(Highlights)
       :filter(function(k, _)
         -- return all uppercase key with underscore or fully uppercase key
         return k:match("^%u+_") or k:match("^%u+$")
@@ -127,7 +126,7 @@ function M.setup()
   end
 
   if first_setup then
-    vim.iter(Highlights.conflict):each(
+    Utils.iter_pairs(Highlights.conflict):each(
       ---@param hl avante.HighlightDefinition
       function(_, hl)
         if hl.name and has_set_colors(hl.name) then already_set_highlights[hl.name] = true end
@@ -148,7 +147,7 @@ function M.setup_conflict_highlights()
   local function get_bg(hl_name) return Utils.get_hl(hl_name).bg end
 
   local function get_bold(hl_name) return Utils.get_hl(hl_name).bold end
-  vim.iter(Highlights.conflict):each(
+  Utils.iter_pairs(Highlights.conflict):each(
     ---@param key string
     ---@param hl avante.HighlightDefinition
     function(key, hl)
@@ -169,7 +168,7 @@ function M.setup_conflict_highlights()
       api.nvim_set_hl(0, hl.name, { bg = bg, default = true, bold = bold })
     end
   )
-  vim.iter(Highlights.conflict):each(
+  Utils.iter_pairs(Highlights.conflict):each(
     ---@param key string
     ---@param hl avante.HighlightDefinition
     function(key, hl)
