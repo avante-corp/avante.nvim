@@ -652,6 +652,15 @@ M._defaults = {
       api_key_name = "MISTRAL_API_KEY",
       extra_request_body = {},
     },
+    nodecode = {
+      __inherited_from = "openai",
+      use_response_api = false,
+      support_previous_response_id = false,
+      endpoint = "https://api.nodecode.ai/v1",
+      model = "nodecode-cyber-v1",
+      context_window = 1048576,
+      api_key_name = "NODECODE_API_KEY",
+    },
   },
   ---Specify the special dual_boost mode
   ---1. enabled: Whether to enable dual_boost mode. Default to false.
