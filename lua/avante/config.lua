@@ -479,6 +479,10 @@ M._defaults = {
       command = "atomcode",
       args = { "acp" },
     },
+    ["rovo"] = {
+      command = "rovo",
+      args = { "acp" },
+    },
   },
   providers = {
     ---@type AvanteSupportedProvider
