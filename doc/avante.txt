@@ -1087,6 +1087,7 @@ avante.Sidebar                                                  *avante.Sidebar*
         {scroll}                     (boolean)
         {input_hint_window}          (integer|nil)
         {old_result_lines}           (avante.ui.Line[])
+        {user_request_blocks}        (AvanteRespUserRequestBlock[])
         {token_count}                (integer|nil)
         {acp_client}                 (avante.acp.ACPClient|nil)
         {acp_client_generation}      (integer)                                          Bumped whenever the ACP client is dropped, so a connection still in flight is discarded
@@ -1248,9 +1249,10 @@ AvanteCodeSnippet                                            *AvanteCodeSnippet*
 AvanteRespUserRequestBlock                          *AvanteRespUserRequestBlock*
 
     Fields: ~
-        {start_line}  (number)  1-indexed
-        {end_line}    (number)  1-indexed
-        {content}     (string)
+        {record_start}  (number)  1-indexed start of the record, including metadata and selected code
+        {start_line}    (number)  1-indexed
+        {end_line}      (number)  1-indexed
+        {content}       (string)
 
 
                                  *avante-sidebar:get_current_user_request_block*
@@ -1465,7 +1467,8 @@ Sidebar:get_history_lines({history}, {ignore_record_prefix})
         {ignore_record_prefix}  (boolean|nil)
 
     Returns: ~
-        (avante.ui.Line[])  @return table<string, [integer, integer]> tool_message_positions
+        (avante.ui.Line[])              @return table<string, [integer, integer]> tool_message_positions
+        (AvanteRespUserRequestBlock[])  user_request_blocks
 
 
                                          *avante-sidebar.render_history_content*

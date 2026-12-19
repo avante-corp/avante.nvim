@@ -37,6 +37,42 @@ describe("Sidebar request history", function()
     if vim.api.nvim_buf_is_valid(bufnr) then vim.api.nvim_buf_delete(bufnr, { force = true }) end
   end)
 
+  it("keeps the entire rendered prompt available for retry and edit", function()
+    local sidebar = setmetatable({
+      containers = { result = { bufnr = bufnr } },
+      expanded_message_uuids = {},
+    }, { __index = Sidebar })
+
+    local cases = {
+      { request = "explain this" },
+      { request = "first paragraph\n\n  indented last line" },
+      {
+        request = "summarize",
+        selected_code = { file_type = "markdown", path = "notes.md", content = "one\n-------\n> quote" },
+      },
+    }
+    for _, case in ipairs(cases) do
+      local message = HistoryMessage:new("user", case.request, {
+        is_user_submission = true,
+        selected_code = case.selected_code,
+      })
+      local history = { messages = { message } }
+      local rendered, _, blocks = sidebar:get_history_lines(history)
+      sidebar.user_request_blocks = blocks
+      local lines = vim.tbl_map(tostring, rendered)
+      local last = #lines
+      while lines[last] == "" do
+        last = last - 1
+      end
+      table.insert(lines, "answer")
+      vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
+
+      local block = assert(sidebar:get_current_user_request_block(last))
+      assert.equals(case.request, block.content)
+      assert.equals(last, block.end_line)
+    end
+  end)
+
   it("rejects direct new-chat calls while generating", function()
     local sidebar = setmetatable({
       is_generating = true,
