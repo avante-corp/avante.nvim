@@ -117,10 +117,41 @@
 ---@alias avante.acp.ConfigCallback fun(options: avante.acp.ConfigOption[]|nil, err: avante.acp.ACPError|nil)
 ---@alias avante.acp.PromptCallback fun(result: avante.acp.PromptResult|nil, err: avante.acp.ACPError|nil)
 
+---@class avante.acp.ElicitationOption
+---@field const string
+---@field title? string
+
+---@class avante.acp.ElicitationProperty
+---@field type string
+---@field title? string
+---@field description? string
+---@field default? string|number|boolean|string[]
+---@field enum? string[]
+---@field oneOf? avante.acp.ElicitationOption[]
+---@field items? {enum?: string[], anyOf?: avante.acp.ElicitationOption[]}
+---@field minLength? integer
+---@field maxLength? integer
+---@field minimum? number
+---@field maximum? number
+---@field minItems? integer
+---@field maxItems? integer
+
+---@class avante.acp.ElicitationRequest
+---@field sessionId string
+---@field toolCallId? string
+---@field mode "form"
+---@field message string
+---@field requestedSchema {type: "object", title?: string, description?: string, properties: table<string, avante.acp.ElicitationProperty>, required?: string[]}
+
+---@class avante.acp.ElicitationResponse
+---@field action "accept"|"decline"|"cancel"
+---@field content? table<string, string|number|boolean|string[]>
+
 ---@class ACPHandlers
 ---@field on_session_update? fun(update: table)
 ---@field on_config_change? fun()
 ---@field on_request_permission? fun(tool_call: avante.acp.ToolCall, options: avante.acp.PermissionOption[], callback: fun(option_id: string|nil))
+---@field on_elicitation? fun(request: avante.acp.ElicitationRequest, callback: fun(response: avante.acp.ElicitationResponse|nil))
 ---@field on_read_file? fun(path: string, line: integer|nil, limit: integer|nil, callback: fun(content: string), error_callback: fun(message: string, kind?: string))
 ---@field on_write_file? fun(path: string, content: string, callback: fun(error_message?: string))
 ---@field on_error? fun(error: avante.acp.ACPError)
@@ -186,7 +217,7 @@ local function set_connection_state(self, state)
 end
 
 ---@param self avante.acp.ACPClient
----@return {command: string, args: string[], env: table<string, string>, authMethod?: string, readTextFile: boolean?, writeTextFile: boolean?, sessionCloseTimeoutMs?: integer}
+---@return {command: string, args: string[], env: table<string, string>, authMethod?: string, readTextFile: boolean?, writeTextFile: boolean?, elicitation: boolean?, sessionCloseTimeoutMs?: integer}
 local function native_config(self)
   return {
     command = self.config.command,
@@ -195,6 +226,7 @@ local function native_config(self)
     authMethod = self.config.auth_method,
     readTextFile = self.config.handlers and self.config.handlers.on_read_file ~= nil,
     writeTextFile = self.config.handlers and self.config.handlers.on_write_file ~= nil,
+    elicitation = self.config.handlers and self.config.handlers.on_elicitation ~= nil,
     sessionCloseTimeoutMs = self.config.session_close_timeout,
   }
 end
@@ -540,6 +572,37 @@ local function handle_permission(self, event)
   if not ok then respond("respond_error", "internal", operation_error(err).message) end
 end
 
+local ELICITATION_ACTIONS = { accept = true, decline = true, cancel = true }
+
+---@param self avante.acp.ACPClient
+---@param event {requestId: integer, request: avante.acp.ElicitationRequest}
+local function handle_elicitation(self, event)
+  local session_id = event.request.sessionId
+  if self.active_session_id and session_id ~= self.active_session_id and not self.loading_sessions[session_id] then
+    send_native(self, "respond_elicitation", event.requestId, { action = "cancel" })
+    return
+  end
+  local handler = self.config.handlers and self.config.handlers.on_elicitation
+  if not handler then
+    send_native(self, "respond_error", event.requestId, "unsupported", "Elicitation handler not configured")
+    return
+  end
+  local respond = responder(self, event)
+  local ok, err = pcall(handler, event.request, function(response)
+    if response == nil then
+      respond("respond_elicitation", { action = "cancel" })
+    elseif type(response) ~= "table" or not ELICITATION_ACTIONS[response.action] then
+      respond("respond_error", "invalid_input", "Elicitation handler must return accept, decline or cancel")
+    elseif response.action == "accept" then
+      local content = type(response.content) == "table" and next(response.content) ~= nil and response.content or nil
+      respond("respond_elicitation", { action = "accept", content = content })
+    else
+      respond("respond_elicitation", { action = response.action })
+    end
+  end)
+  if not ok then respond("respond_error", "internal", operation_error(err).message) end
+end
+
 ---@param self avante.acp.ACPClient
 ---@param event {requestId: integer, request: {path: string, line?: integer, limit?: integer}}
 local function handle_read(self, event)
@@ -584,6 +647,7 @@ function ACPClient:_handle_event(event)
     and (
       event.type == "session_update"
       or event.type == "permission_request"
+      or event.type == "elicitation_request"
       or event.type == "read_text_file_request"
       or event.type == "write_text_file_request"
     )
@@ -636,6 +700,8 @@ function ACPClient:_handle_event(event)
     handle_session_update(self, event)
   elseif event.type == "permission_request" then
     handle_permission(self, event)
+  elseif event.type == "elicitation_request" then
+    handle_elicitation(self, event)
   elseif event.type == "read_text_file_request" then
     handle_read(self, event)
   elseif event.type == "write_text_file_request" then
