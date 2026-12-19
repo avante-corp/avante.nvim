@@ -65,6 +65,8 @@ describe("ACP configuration selector ownership", function()
     })
 
     Selector.open_model()
+    timer_stub:revert()
+    timer_stub = nil
 
     assert.equals(1, initialized)
     assert.is_nil(select_choice)
@@ -99,6 +101,8 @@ describe("ACP configuration selector ownership", function()
       close = function() closed = true end,
     })
     Selector.open_model()
+    timer_stub:revert()
+    timer_stub = nil
     tick()
     local flushed = false
     vim.schedule(function() flushed = true end)

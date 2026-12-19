@@ -575,8 +575,7 @@ function M.get_tools(user_input, history_messages)
   end
   ---@type AvanteLLMTool[]
   local unfiltered_tools = vim.list_extend(vim.list_extend({}, M._tools), custom_tools)
-  return vim
-    .iter(unfiltered_tools)
+  return Utils.iter(unfiltered_tools)
     :filter(
       ---@param tool AvanteLLMTool
       ---@return boolean
@@ -1193,7 +1192,7 @@ function M.process_tool_use(tools, tool_use, opts)
     func = M.str_replace_based_edit_tool
   else
     ---@type AvanteLLMTool?
-    local tool = vim.iter(tools):find(
+    local tool = Utils.iter(tools):find(
       ---@param tool AvanteLLMTool
       ---@return boolean
       function(tool) return tool.name == tool_use.name end

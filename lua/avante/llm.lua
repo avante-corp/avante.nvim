@@ -64,8 +64,7 @@ function M.summarize_memory(prev_memory, history_messages, cb)
     cb(nil)
     return
   end
-  local conversation_items = vim
-    .iter(history_messages)
+  local conversation_items = Utils.iter(history_messages)
     :map(function(msg) return msg.message.role .. ": " .. HistoryRender.message_to_text(msg, history_messages) end)
     :totable()
   local conversation_text = table.concat(conversation_items, "\n")
@@ -321,6 +320,7 @@ function M.generate_prompts(opts)
 
   local system_info = Utils.get_system_info()
 
+  ---@type AvanteLLMTool[]
   local tools = {}
   if opts.tools then tools = vim.list_extend(tools, opts.tools) end
   if opts.prompt_opts and opts.prompt_opts.tools then tools = vim.list_extend(tools, opts.prompt_opts.tools) end
@@ -339,7 +339,7 @@ function M.generate_prompts(opts)
     context_window = provider.context_window
     use_file_paths = mode == "agentic"
       and not provider.disable_tools
-      and vim.iter(tools):any(function(tool) return tool.name == "view" end)
+      and Utils.iter(tools):any(function(tool) return tool.name == "view" end)
   end
 
   local selected_files = opts.selected_files or {}
@@ -390,8 +390,7 @@ function M.generate_prompts(opts)
     end
   end
 
-  selected_files = vim
-    .iter(selected_files)
+  selected_files = Utils.iter(selected_files)
     :filter(function(file) return file.content == nil or viewed_files[file.path] == nil end)
     :totable()
 
@@ -515,8 +514,7 @@ function M.generate_prompts(opts)
     table.insert(messages, message)
   end
 
-  messages = vim
-    .iter(messages)
+  messages = Utils.iter(messages)
     :filter(function(msg) return type(msg.content) ~= "string" or msg.content ~= "" end)
     :totable()
 
@@ -530,10 +528,6 @@ function M.generate_prompts(opts)
   opts.session_ctx.resolved_api_route = resolved_api_route
   opts.session_ctx.system_prompt = system_prompt
   opts.session_ctx.messages = messages
-
-  -- Set tools to nil if empty to avoid sending empty arrays to APIs that require
-  -- tools to be either non-existent or have at least one item
-  if #tools == 0 then tools = nil end
 
   local agents_rules = Prompts.get_agents_rules_prompt()
   if agents_rules then system_prompt = system_prompt .. "\n\n" .. agents_rules end
@@ -549,7 +543,8 @@ function M.generate_prompts(opts)
     instructions = opts.instructions,
     messages = messages,
     image_paths = image_paths,
-    tools = tools,
+    -- Omit empty tool lists for APIs that require at least one item.
+    tools = #tools > 0 and tools or nil,
     pending_compaction_history_messages = pending_compaction_history_messages,
   }
 end
@@ -1223,7 +1218,7 @@ function M._continue_stream_acp(opts, acp_client, session_id)
         local abs_path = vim.fn.isabsolutepath(filepath) == 1 and filepath
           or vim.fs.joinpath(acp_context(opts).cwd, filepath)
         local file_name = vim.fn.fnamemodify(abs_path, ":t")
-        table.insert(prompt, { type = "resource_link", uri = vim.uri_from_fname(abs_path), name = file_name })
+        table.insert(prompt, { type = "resource_link", uri = Utils.uri.from_fname(abs_path), name = file_name })
       end
     end
     if opts.selected_code then
@@ -1557,7 +1552,7 @@ function M._stream(opts)
         opts.session_ctx.user_reminder_count = 0
         if stop_opts.streaming_tool_use then
           for index, tool_use in ipairs(pending_tools) do
-            local tool = vim.iter(prompt_opts.tools):find(function(item) return item.name == tool_use.name end)
+            local tool = Utils.iter(prompt_opts.tools):find(function(item) return item.name == tool_use.name end)
             if
               tool_use.state == "generating"
               and type(tool_use.input) == "table"

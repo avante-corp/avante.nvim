@@ -15,7 +15,7 @@ describe("Filesystem", function()
   before_each(function()
     writefile = vim.fn.writefile
     -- Setup mocks
-    uv_mock = mock(vim.uv, true)
+    uv_mock = {}
   end)
 
   after_each(function()
@@ -26,6 +26,16 @@ describe("Filesystem", function()
 
   describe("write_atomically", function()
     before_each(function()
+      uv_mock = {
+        fs_stat = stub(vim.uv, "fs_stat"),
+        os_getpid = stub(vim.uv, "os_getpid"),
+        hrtime = stub(vim.uv, "hrtime"),
+        fs_open = stub(vim.uv, "fs_open"),
+        fs_close = stub(vim.uv, "fs_close"),
+        fs_chmod = stub(vim.uv, "fs_chmod"),
+        fs_rename = stub(vim.uv, "fs_rename"),
+        fs_unlink = stub(vim.uv, "fs_unlink"),
+      }
       uv_mock.fs_stat.returns({ mode = 33188 })
       uv_mock.os_getpid.returns(123)
       uv_mock.hrtime.returns(456)

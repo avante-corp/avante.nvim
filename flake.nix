@@ -7,7 +7,7 @@
   };
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs?ref=nixos-unstable";
+    nixpkgs.url = "github:NixOS/nixpkgs?ref=nixos-unstable"; # pin to rust 1.99.1 via flake.lock.
     pyproject-nix = {
       url = "github:pyproject-nix/pyproject.nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -118,10 +118,10 @@
             };
 
             cargoDepsName = "avante";
-            cargoHash = "sha256-YCZzPU43xhELi0Sc0Vw13vzhAbPLtCoLV83vonZW618=";
+            cargoHash = "sha256-f/tqsslesyfNlxotzqZIhH3MDfhO+CYAj7FsMqE2XSE=";
             cargoBuildFlags = [ "--package" pname ];
             nativeBuildInputs = [ pkgs.pkg-config pkgs.perl ];
-            buildInputs = [ pkgs.openssl ];
+            buildInputs = [ pkgs.openssl pkgs.aws-lc pkgs.oniguruma pkgs.zstd ];
             OPENSSL_NO_VENDOR = 1;
 
             # The workspace tests fetch web pages and tokenizer models, which

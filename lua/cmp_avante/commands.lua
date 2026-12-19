@@ -57,7 +57,7 @@ end
 function CommandsSource:execute(item, callback)
   local Utils = require("avante.utils")
   local commands = Utils.get_commands()
-  local command = vim.iter(commands):find(function(command) return command.name == item.data.name end)
+  local command = Utils.iter(commands):find(function(command) return command.name == item.data.name end)
 
   if not command then
     callback()
@@ -71,7 +71,7 @@ function CommandsSource:execute(item, callback)
     return
   end
 
-  command.callback(sidebar, nil, function()
+  command.callback(sidebar, "", function()
     local bufnr = sidebar.containers.input.bufnr ---@type integer
     local content = table.concat(api.nvim_buf_get_lines(bufnr, 0, -1, false), "\n")
 

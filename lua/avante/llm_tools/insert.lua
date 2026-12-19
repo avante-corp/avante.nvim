@@ -71,8 +71,7 @@ function M.func(input, opts)
   local function clear_highlights() vim.api.nvim_buf_clear_namespace(bufnr, ns_id, 0, -1) end
   local new_lines = vim.split(input.new_str, "\n")
   local max_col = vim.o.columns
-  local virt_lines = vim
-    .iter(new_lines)
+  local virt_lines = Utils.iter(new_lines)
     :map(
       ---@param line string
       ---@return [string, string][]

@@ -114,6 +114,7 @@ describe("non-ACP LLM lifecycle", function()
         start = function(self, _, _, callback) self.callback = callback end,
         stop = function(self) self.stopped = true end,
         close = function() end,
+        is_closing = function() return false end,
       }
       timers[#timers + 1] = timer
       return timer

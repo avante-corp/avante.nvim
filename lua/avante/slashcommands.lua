@@ -200,8 +200,7 @@ local callbacks = {
 
 ---@return AvanteSlashCommand[]
 function M.get_builtin_commands()
-  return vim
-    .iter(builtin_commands)
+  return require("avante.utils.iter")(builtin_commands)
     :map(
       ---@param command AvanteSlashCommand
       ---@return AvanteSlashCommand

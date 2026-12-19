@@ -599,7 +599,7 @@ end
 ---@return string
 local function message_content_item_to_text(item, message, messages)
   local lines = message_content_item_to_lines(item, message, messages)
-  return vim.iter(lines):map(function(line) return tostring(line) end):join("\n")
+  return Utils.iter(lines):map(function(line) return tostring(line) end):join("\n")
 end
 
 ---Converts a message into text representation
@@ -610,8 +610,7 @@ function M.message_to_text(message, messages)
   local content = message.message.content
   if type(content) == "string" then return content end
   if islist(content) then
-    return vim
-      .iter(content)
+    return Utils.iter(content)
       :map(function(item) return message_content_item_to_text(item, message, messages) end)
       :filter(function(text) return text ~= "" end)
       :join("\n")

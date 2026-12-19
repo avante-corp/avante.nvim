@@ -85,8 +85,7 @@ end
 ---@return avante.SuggestionSet
 local function build_suggestion_set(raw_suggestions, current_content)
   ---@type avante.SuggestionSet
-  local items = vim
-    .iter(raw_suggestions)
+  local items = Utils.iter(raw_suggestions)
     :map(function(s)
       --- 's' is a table generated from parsing json, it may not have
       --- all the expected keys or they may have bad values.
@@ -151,8 +150,7 @@ local function build_suggestion_list(full_response, bufnr)
 
   local current_lines = Utils.get_buf_lines(0, -1, bufnr)
 
-  return vim
-    .iter(suggestions_list)
+  return Utils.iter(suggestions_list)
     :map(function(suggestions) return build_suggestion_set(suggestions, current_lines) end)
     :totable()
 end
@@ -240,8 +238,7 @@ L5:     pass
   }
 
   local HistoryMessage = require("avante.history.message")
-  local history_messages = vim
-    .iter(llm_messages)
+  local history_messages = Utils.iter(llm_messages)
     :map(function(msg) return HistoryMessage:new(msg.role, msg.content) end)
     :totable()
 
@@ -527,8 +524,7 @@ function Suggestion:accept()
 
   local row_diff = #lines - replaced_line_count
 
-  ctx.suggestions_list[ctx.current_suggestions_idx] = vim
-    .iter(suggestions)
+  ctx.suggestions_list[ctx.current_suggestions_idx] = Utils.iter(suggestions)
     :filter(function(s) return s.start_row ~= suggestion.start_row end)
     :map(
       ---@param s avante.SuggestionItem

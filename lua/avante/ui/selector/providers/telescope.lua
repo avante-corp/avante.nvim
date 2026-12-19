@@ -83,8 +83,7 @@ function M.show(selector)
             end
 
             ---@type string[]
-            local selected_item_ids = vim
-              .iter(selections)
+            local selected_item_ids = Utils.iter(selections)
               :map(function(selection) return selection.value end)
               :totable()
 
@@ -131,8 +130,7 @@ function M.show(selector)
               selections = entry and { entry } or {}
             end
 
-            local selected_item_ids = vim
-              .iter(selections)
+            local selected_item_ids = Utils.iter(selections)
               :map(function(selection) return selection.value end)
               :totable()
 
