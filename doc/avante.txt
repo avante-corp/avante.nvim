@@ -2512,6 +2512,7 @@ Web search tools                                       *avante-tools-web-search*
  - SearXNG: `SEARXNG_API_URL`
  - Keenable: `KEENABLE_API_KEY` (optional; the public endpoint works without a key)
  - Parallel: `PARALLEL_API_KEY`
+ - TinyFish: `TINYFISH_API_KEY`
 
 WebSearchProviderName                                    *WebSearchProviderName*
 
@@ -2531,6 +2532,7 @@ WebSearchProviderName                                    *WebSearchProviderName*
         ("searxng")
         ("keenable")
         ("parallel")
+        ("tinyfish")
 
 
 WebSearchResponseFormatter                          *WebSearchResponseFormatter*
