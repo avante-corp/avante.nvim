@@ -10,7 +10,6 @@ version.workspace = true
 
 [dependencies]
 mlua = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
 tree-sitter = "0.23"
 tree-sitter-language = "0.1"
 tree-sitter-rust = "0.23"

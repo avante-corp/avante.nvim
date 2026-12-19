@@ -14,7 +14,7 @@ workspace = true
 [dependencies]
 dirs = "6.0.0"
 regex = "1.13.1"
-hf-hub = { git = "https://github.com/yetone/hf-hub", branch='main', features = ["default", "ureq"] }
+hf-hub = { git = "https://github.com/yetone/hf-hub", branch='main', default-features = false, features = ["ureq"] }
 ureq = { version = "2.12.1", features = ["json", "socks-proxy"] }
 mlua = { workspace = true }
 tiktoken-rs = { workspace = true }

@@ -118,11 +118,10 @@
             };
 
             cargoDepsName = "avante";
-            cargoHash = "sha256-f/tqsslesyfNlxotzqZIhH3MDfhO+CYAj7FsMqE2XSE=";
+            cargoHash = "sha256-wj/9h6t6XiEtF9lM0sQYcxA2z+V4KprKteMNttBXTv4=";
             cargoBuildFlags = [ "--package" pname ];
             nativeBuildInputs = [ pkgs.pkg-config pkgs.perl ];
-            buildInputs = [ pkgs.openssl pkgs.aws-lc pkgs.oniguruma pkgs.zstd ];
-            OPENSSL_NO_VENDOR = 1;
+            buildInputs = [ pkgs.aws-lc pkgs.oniguruma pkgs.zstd ];
 
             # The workspace tests fetch web pages and tokenizer models, which
             # are unavailable in the Nix build sandbox.

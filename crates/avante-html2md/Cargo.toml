@@ -11,7 +11,7 @@ version.workspace = true
 [dependencies]
 htmd = "0.5.5"
 mlua.workspace = true
-reqwest = { version = "0.13.4", features = ["blocking", "native-tls-vendored"] }
+reqwest = { version = "0.13.4", features = ["blocking"] }
 
 [lints]
 workspace = true
