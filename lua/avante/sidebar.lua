@@ -2701,12 +2701,21 @@ function Sidebar:new_chat(args, cb)
   vim.schedule(function() self:create_todos_container() end)
 end
 
+---@param sidebar avante.Sidebar
+local function sync_result_busy(sidebar)
+  local result = sidebar.containers and sidebar.containers.result
+  if result and fn.exists("+busy") == 1 and Utils.is_valid_container(result) then
+    api.nvim_set_option_value("busy", sidebar.is_generating and 1 or 0, { buf = result.bufnr })
+  end
+end
+
 ---Stop the ACP client so the next request starts a fresh agent process.
 ---A connection still in flight is discarded when it completes.
 function Sidebar:stop_acp_client()
   self.acp_client_generation = self.acp_client_generation + 1
   self.pending_acp_import = nil
   self.is_generating = false
+  sync_result_busy(self)
   local client = self.acp_client
   self.acp_client = nil
   local popup = require("avante.llm_tools.helpers").confirm_popups[self]
@@ -3477,6 +3486,7 @@ function Sidebar:handle_submit(request)
   local function on_stop(stop_opts)
     if not is_current_request() then return end
     self.is_generating = false
+    sync_result_busy(self)
 
     pcall(function()
       ---remove keymaps
@@ -3702,6 +3712,7 @@ function Sidebar:handle_submit(request)
 
     if request ~= "" then
       self.is_generating = true
+      sync_result_busy(self)
       on_state_change("generating")
     end
     Llm.stream(stream_options)
@@ -3916,6 +3927,7 @@ function Sidebar:render(opts)
   })
 
   self.containers.result:mount()
+  sync_result_busy(self)
 
   self.containers.result:on(event.BufWinEnter, function()
     xpcall(function() api.nvim_buf_set_name(self.containers.result.bufnr, RESULT_BUF_NAME) end, function(_) end)

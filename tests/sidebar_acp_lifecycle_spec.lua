@@ -48,9 +48,13 @@ describe("Sidebar ACP request lifecycle", function()
     local old_chat =
       { messages = {}, filename = "old.json", tokens_usage = { prompt_tokens = 10, completion_tokens = 2 } }
     old_chat.acp_session_id = opts.import and opts.import.session_id
+    local result_buf = vim.api.nvim_create_buf(false, true)
+    table.insert(cleanups, function()
+      if vim.api.nvim_buf_is_valid(result_buf) then vim.api.nvim_buf_delete(result_buf, { force = true }) end
+    end)
     local sidebar = setmetatable({
       code = { bufnr = vim.api.nvim_get_current_buf() },
-      containers = { result = { bufnr = vim.api.nvim_get_current_buf() } },
+      containers = { result = { bufnr = result_buf } },
       file_selector = { get_selected_filepaths = function() return {} end },
       chat_history = old_chat,
       pending_acp_import = opts.import,
@@ -81,6 +85,20 @@ describe("Sidebar ACP request lifecycle", function()
     sidebar:handle_submit(opts.request or "old question")
     return sidebar, old_chat, captured, complete_prompts
   end
+
+  it("clears busy on ACP shutdown and ignores late stops from the previous request", function()
+    if vim.fn.exists("+busy") == 0 then pending("Requires the busy buffer option") end
+    local sidebar, _, callbacks = submit()
+    local result = vim.bo[sidebar.containers.result.bufnr]
+    assert.equals(1, result.busy)
+
+    sidebar:stop_acp_client()
+    assert.equals(0, result.busy)
+    sidebar:handle_submit("new question")
+    assert.equals(1, result.busy)
+    callbacks.on_stop({ reason = "cancelled" })
+    assert.equals(1, result.busy)
+  end)
 
   it("keeps the submitted project and provider while prompt preparation is pending", function()
     local project_root = "/tmp/original-project"
