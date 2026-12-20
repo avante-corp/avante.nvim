@@ -1383,8 +1383,11 @@ Sidebar:render_logo()                               *avante-sidebar:render_logo*
 Sidebar:toggle_code_window()                 *avante-sidebar:toggle_code_window*
 
 
-Sidebar:initialize()                                 *avante-sidebar:initialize*
+Sidebar:initialize({new_chat?})                      *avante-sidebar:initialize*
      Initialize the sidebar instance.
+
+    Parameters: ~
+        {new_chat?}  (boolean)
 
     Returns: ~
         (avante.Sidebar)  Sidebar instance.
