@@ -11,6 +11,7 @@ describe("Sidebar request history", function()
   local bufnr
   local saved_acp_providers
   local saved_login
+  local saved_preferred_provider
   local saved_provider
   local stubs
 
@@ -18,6 +19,7 @@ describe("Sidebar request history", function()
     if not Config.windows then Config.setup({}) end
     saved_acp_providers = Config.acp_providers
     saved_login = vim.g.avante_login
+    saved_preferred_provider = Config.preferred_provider
     saved_provider = Config.provider
     bufnr = vim.api.nvim_create_buf(false, true)
     stubs = {
@@ -29,6 +31,7 @@ describe("Sidebar request history", function()
 
   after_each(function()
     Config.acp_providers = saved_acp_providers
+    Config.preferred_provider = saved_preferred_provider
     Config.provider = saved_provider
     vim.g.avante_login = saved_login
     for _, value in ipairs(stubs) do

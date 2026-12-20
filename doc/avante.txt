@@ -484,6 +484,9 @@ avante.Config.RagService                              *avante.Config.RagService*
 
 avante.CoreConfig : avante.Config                            *avante.CoreConfig*
 
+    Fields: ~
+        {preferred_provider?}  (avante.ProviderName)  Provider chosen in setup, with --save, by switching providers or by selecting a chat from history.
+
 
 avante.AutoSuggestionsProvider                  *avante.AutoSuggestionsProvider*
 
@@ -521,6 +524,8 @@ avante.Config                                                    *avante.Config*
         {provider?}                       (avante.ProviderName)
                                                                                    Default provider on startup. An explicit :AvanteSwitchProvider --save choice takes precedence.
                                                                                    If undefined, avante loads the last provider used.
+                                                                                   Resuming the latest chat keeps your chosen provider unless the chat or provider uses ACP.
+                                                                                   Selecting a non-ACP chat from history restores its model and selects its provider for this session.
         {system_prompt?}                  (string|fun():string)
                                                                                    "System" prompt. When specified as a function, it is evaluated every turn, for instance to update the list of MCP servers dynamically.
                                                                                    Setting it as a function can be useful when depending on other lua modules, to avoid depending on loading order (for instance mcphub.nvim).
@@ -731,6 +736,7 @@ AskOptions                                                          *AskOptions*
         {ask?}                  (boolean)
         {floating?}             (boolean)                      whether to open a floating input to enter the question
         {new_chat?}             (boolean)                      whether to open a new chat
+        {history_filename?}     (string)                       chat explicitly selected from history
         {without_selection?}    (boolean)                      whether to open a new chat without selection
         {sidebar_pre_render?}   (fun(sidebar:avante.Sidebar))
         {sidebar_post_render?}  (fun(sidebar:avante.Sidebar))
@@ -1383,8 +1389,11 @@ Sidebar:render_logo()                               *avante-sidebar:render_logo*
 Sidebar:toggle_code_window()                 *avante-sidebar:toggle_code_window*
 
 
-Sidebar:initialize()                                 *avante-sidebar:initialize*
+Sidebar:initialize({history_filename?})              *avante-sidebar:initialize*
      Initialize the sidebar instance.
+
+    Parameters: ~
+        {history_filename?}  (string)
 
     Returns: ~
         (avante.Sidebar)  Sidebar instance.
@@ -1618,11 +1627,12 @@ Sidebar:show_selected_files_hint()     *avante-sidebar:show_selected_files_hint*
 
 
                                             *avante-sidebar:reload_chat_history*
-Sidebar:reload_chat_history({filename?}, {project_root?})
+Sidebar:reload_chat_history({filename?}, {project_root?}, {auto_resume?})
 
     Parameters: ~
         {filename?}      (string)
         {project_root?}  (string)
+        {auto_resume?}   (boolean)  The filename came from the project's latest chat.
 
 
                                    *avante-sidebar:get_history_messages_for_api*
