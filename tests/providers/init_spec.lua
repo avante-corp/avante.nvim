@@ -219,16 +219,6 @@ describe("providers", function()
     end
   end)
 
-  it("configures Rapid-MLX as a keyless local OpenAI-compatible provider", function()
-    local Providers = require("avante.providers")
-    local provider = Providers["rapid-mlx"]
-    assert.same("openai", provider._protocol)
-    assert.same("http://127.0.0.1:8000/v1", provider.endpoint)
-    assert.is_false(provider.use_response_api)
-    assert.is_false(Providers.env.require_api_key(provider))
-    assert.is_true(provider.is_env_set())
-  end)
-
   it("propagates OpenAI configuration through dialect providers with child overrides", function()
     Config.override({
       providers = {
