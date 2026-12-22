@@ -25,6 +25,7 @@
 --- - SearXNG: `SEARXNG_API_URL`
 --- - Keenable: `KEENABLE_API_KEY` (optional; the public endpoint works without a key)
 --- - Parallel: `PARALLEL_API_KEY`
+--- - Olostep: `OLOSTEP_API_KEY`
 ---@brief ]]
 
 local Config = require("avante.config")
@@ -47,6 +48,7 @@ local curl = require("avante.utils.curl")
 ---| '"searxng"'
 ---| '"keenable"'
 ---| '"parallel"'
+---| '"olostep"'
 
 ---@alias WebSearchResponseFormatter fun(body: table): (string, string?)
 
@@ -794,6 +796,53 @@ local function web_search_parallel_func(input, opts)
   )
 end
 
+local OLOSTEP_SNIPPET_MAX_CHARS = 1000
+
+---@type AvanteLLMToolFunc<{ query: string }>
+---Expects OLOSTEP_API_KEY in environment
+local function web_search_olostep_func(input, opts)
+  log_search("olostep", input, opts)
+  local api_key, api_key_err = get_api_key("OLOSTEP_API_KEY")
+  if not api_key then return nil, api_key_err end
+  return request(
+    "POST",
+    "https://api.olostep.com/v1/searches",
+    {
+      headers = {
+        ["Content-Type"] = "application/json",
+        ["Authorization"] = "Bearer " .. api_key,
+      },
+      body = vim.json.encode({
+        query = input.query,
+        limit = 10,
+      }),
+    },
+    opts,
+    function(body)
+      if type(body.result) ~= "table" or type(body.result.links) ~= "table" then return "", nil end
+      local results = Utils.iter(body.result.links)
+        :map(
+          ---@param result {title?: string, url?: string, description?: string}
+          ---@return table<string, string>
+          function(result)
+            -- the description can be a long page excerpt
+            local snippet = nullable_string(result.description) or ""
+            if vim.fn.strchars(snippet) > OLOSTEP_SNIPPET_MAX_CHARS then
+              snippet = vim.fn.strcharpart(snippet, 0, OLOSTEP_SNIPPET_MAX_CHARS) .. "…"
+            end
+            return {
+              title = nullable_string(result.title),
+              url = nullable_string(result.url),
+              snippet = snippet,
+            }
+          end
+        )
+        :totable()
+      return vim.json.encode(results), nil
+    end
+  )
+end
+
 ---@param provider WebSearchProviderName
 ---@param func AvanteLLMToolFunc<{ query: string }>
 ---@return AvanteLLMTool
@@ -838,5 +887,6 @@ M.web_search_specstream = web_search_tool("specstream", web_search_specstream_fu
 M.web_search_searxng = web_search_tool("searxng", web_search_searxng_func)
 M.web_search_keenable = web_search_tool("keenable", web_search_keenable_func)
 M.web_search_parallel = web_search_tool("parallel", web_search_parallel_func)
+M.web_search_olostep = web_search_tool("olostep", web_search_olostep_func)
 
 return M
