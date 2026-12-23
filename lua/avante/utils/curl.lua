@@ -1,8 +1,11 @@
 ---@mod avante-utils-curl Curl wrapper
 ---@brief [[
 ---
---- HTTP GET/POST requests using curl. URLs, headers, auth and proxies are passed
---- as command-line arguments. The request body is sent through stdin.
+--- HTTP GET/POST requests using curl. Headers and auth are passed through private
+--- files that only the current user can read, keeping secrets off the command line
+--- where local process inspection tools could read them; the files are removed once
+--- the request finishes. URLs and proxies are passed as command-line arguments.
+--- The request body is sent through stdin.
 --- Requests do not follow redirects or load the default curl config.
 --- Requests time out after 30 seconds unless opts.timeout overrides the limit.
 --- Async processes still running one second after timeout are killed.
@@ -40,6 +43,13 @@ local function request_value(value)
   return value
 end
 
+---Escapes a value for a double-quoted argument of a curl config file.
+---@param value string
+---@return string
+local function config_value(value)
+  return (request_value(value):gsub('[\\"]', "\\%0"))
+end
+
 ---@param method "GET"|"POST"
 ---@param url string
 ---@param opts? avante.utils.curl.Options
@@ -58,14 +68,49 @@ local function request(method, url, opts)
     "\n%{http_code}",
   }
   vim.list_extend(args, { "--url", request_value(url) })
-  if opts.auth then vim.list_extend(args, { "--user", request_value(opts.auth) }) end
+  local user_config = opts.auth and 'user = "' .. config_value(opts.auth) .. '"\n' or nil
   if opts.proxy then vim.list_extend(args, { "--proxy", request_value(opts.proxy) }) end
+  local header_lines = {} ---@type string[]
   for name, value in pairs(opts.headers or {}) do
     if name:find("[\r\n%z]") or value:find("[\r\n%z]") then
       error("curl header names and values must not contain NUL, CR or LF", 0)
     end
-    vim.list_extend(args, { "--header", name:gsub("_", "-") .. ": " .. value })
+    table.insert(header_lines, name:gsub("_", "-") .. ": " .. value)
   end
+  local header_file = #header_lines > 0 and table.concat(header_lines, "\n") or nil
+
+  -- Values are validated above, so a rejected request never leaves a file behind.
+  local files = {} ---@type string[]
+  local function cleanup()
+    for _, path in ipairs(files) do
+      os.remove(path)
+    end
+  end
+
+  ---Writes content to a temporary file only the current user can read, created
+  ---exclusively so that no concurrent request can reuse the same path. The caller
+  ---must remove it with `cleanup` once curl has exited.
+  ---@param content string
+  ---@return string
+  local function private_file(content)
+    local path = vim.fn.tempname()
+    local fd, err = vim.uv.fs_open(path, "wx", 384) -- 0600, created exclusively
+    if not fd then
+      cleanup()
+      error(err, 0)
+    end
+    table.insert(files, path)
+    local written, write_err = vim.uv.fs_write(fd, content)
+    vim.uv.fs_close(fd)
+    if not written then
+      cleanup()
+      error(write_err, 0)
+    end
+    return path
+  end
+
+  if user_config then vim.list_extend(args, { "--config", private_file(user_config) }) end
+  if header_file then vim.list_extend(args, { "--header", "@" .. private_file(header_file) }) end
   if opts.body then vim.list_extend(args, { "--data-binary", "@-" }) end
   if opts.insecure then table.insert(args, "--insecure") end
   if package.config:sub(1, 1) ~= "\\" then table.insert(args, "--compressed") end
@@ -79,6 +124,7 @@ local function request(method, url, opts)
       kill_timer:stop()
       kill_timer:close()
     end
+    cleanup()
     ---@type string|nil, string|nil
     local body, status = (result.stdout or ""):match("^(.*)\n(%d%d%d)$")
     local exit = result.code
@@ -99,7 +145,16 @@ local function request(method, url, opts)
     return response
   end
 
-  local job = vim.system(args, { stdin = opts.body, timeout = timeout }, opts.callback and finish or nil)
+  local ok, job = pcall(
+    vim.system,
+    args,
+    { stdin = opts.body, timeout = timeout },
+    opts.callback and finish or nil
+  )
+  if not ok then
+    cleanup()
+    error(job, 0)
+  end
   if opts.callback then
     kill_timer = assert(vim.uv.new_timer())
     kill_timer:start(timeout + 1000, 0, function()
