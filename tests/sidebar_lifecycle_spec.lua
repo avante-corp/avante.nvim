@@ -163,6 +163,29 @@ $$
     end)
   end
 
+  it("marks only the reply buffer busy, including after reopening an active chat", function()
+    if vim.fn.exists("+busy") == 0 then pending("Requires the busy buffer option") end
+    assert.equals(0, vim.bo[sidebar.containers.result.bufnr].busy)
+    start_captured_request()
+    assert.equals(1, vim.bo[sidebar.containers.result.bufnr].busy)
+    assert.equals(0, vim.bo[sidebar.containers.input.bufnr].busy)
+    assert.equals(0, vim.bo[code_buf].busy)
+
+    sidebar:close()
+    vim.api.nvim_set_current_win(code_win)
+    Avante.toggle_sidebar({})
+    assert.equals(1, vim.bo[sidebar.containers.result.bufnr].busy)
+    stream_opts.on_stop({ reason = "complete" })
+    assert.equals(0, vim.bo[sidebar.containers.result.bufnr].busy)
+  end)
+
+  it("clears busy after an unsuccessful response", function()
+    if vim.fn.exists("+busy") == 0 then pending("Requires the busy buffer option") end
+    start_captured_request()
+    stream_opts.on_stop({ reason = "error", error = "request failed" })
+    assert.equals(0, vim.bo[sidebar.containers.result.bufnr].busy)
+  end)
+
   it("allows reopening the same active chat and preserves followups on disk", function()
     start_captured_request()
     local history = sidebar.chat_history
@@ -299,5 +322,6 @@ $$
     assert.is_true(vim.wait(500, function() return message.is_calling == false end, 1))
 
     assert.is_false(sidebar.is_generating)
+    if vim.fn.exists("+busy") == 1 then assert.equals(0, vim.bo[sidebar.containers.result.bufnr].busy) end
   end)
 end)
