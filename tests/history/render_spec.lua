@@ -18,7 +18,7 @@ describe("Reasoning history rendering", function()
     local message = Message:new("assistant", { type = "thinking", thinking = "\nCheck the covariance.\n" })
     local text = Render.message_to_text(message, { message })
 
-    assert.matches("Thought content:", text, nil, true)
+    assert.matches("> [!THOUGHT]", text, nil, true)
     assert.matches("> Check the covariance.", text, nil, true)
   end)
 
