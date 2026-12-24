@@ -583,6 +583,19 @@ M._defaults = {
       model = "openrouter/free",
     },
     ---@type AvanteSupportedProvider
+    tensorwire = {
+      __inherited_from = "openai",
+      use_response_api = false,
+      support_previous_response_id = false,
+      endpoint = "https://api.tensorwire.ai/v1",
+      api_key_name = "TENSORWIRE_API_KEY",
+      model = "auto",
+      context_window = 32768,
+      extra_request_body = {
+        max_tokens = 4096,
+      },
+    },
+    ---@type AvanteSupportedProvider
     ["claude-haiku"] = {
       __inherited_from = "claude",
       model = "claude-haiku-4-5-20251001",
