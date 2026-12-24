@@ -3356,8 +3356,11 @@ M.is_floating_window()                         *avante-utils.is_floating_window*
 Curl wrapper                                                 *avante-utils-curl*
 
 
- HTTP GET/POST requests using curl. URLs, headers, auth and proxies are passed
- as command-line arguments. The request body is sent through stdin.
+ HTTP GET/POST requests using curl. Headers and auth are passed through private
+ files that only the current user can read, keeping secrets off the command line
+ where local process inspection tools could read them; the files are removed once
+ the request finishes. URLs and proxies are passed as command-line arguments.
+ The request body is sent through stdin.
  Requests do not follow redirects or load the default curl config.
  Requests time out after 30 seconds unless opts.timeout overrides the limit.
  Async processes still running one second after timeout are killed.
