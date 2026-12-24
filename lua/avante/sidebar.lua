@@ -158,6 +158,7 @@ local SIDEBAR_CONTAINERS = {
 ---@field scroll boolean
 ---@field input_hint_window integer | nil
 ---@field old_result_lines avante.ui.Line[]
+---@field user_request_blocks AvanteRespUserRequestBlock[]
 ---@field token_count integer | nil
 ---@field acp_client avante.acp.ACPClient | nil
 ---@field acp_client_generation integer Bumped whenever the ACP client is dropped, so a connection still in flight is discarded
@@ -249,6 +250,7 @@ function Sidebar:new(id)
     scroll = true,
     input_hint_window = nil,
     old_result_lines = {},
+    user_request_blocks = {},
     token_count = nil,
     -- Cache-related fields
     _cached_history_lines = nil,
@@ -914,6 +916,7 @@ local function is_cursor_in_codeblock(codeblocks)
 end
 
 ---@class AvanteRespUserRequestBlock
+---@field record_start number 1-indexed start of the record, including metadata and selected code
 ---@field start_line number 1-indexed
 ---@field end_line number 1-indexed
 ---@field content string
@@ -921,32 +924,12 @@ end
 ---@param position? integer
 ---@return AvanteRespUserRequestBlock | nil
 function Sidebar:get_current_user_request_block(position)
-  local current_resp_content, current_resp_start_line = self:get_content_between_separators(position)
-  if current_resp_content == nil then return nil end
-  if current_resp_content == "" then return nil end
-  local lines = vim.split(current_resp_content, "\n")
-  local start_line = nil
-  local end_line = nil
-  local content_lines = {}
-  for i = 1, #lines do
-    local line = lines[i]
-    local m = line:match("^>%s+(.+)$")
-    if m then
-      if start_line == nil then start_line = i end
-      table.insert(content_lines, m)
-      end_line = i
-    elseif start_line ~= nil then
-      break
-    end
+  local cursor_line = position or Utils.get_cursor_pos(self.containers.result.winid)
+  for i = #self.user_request_blocks, 1, -1 do
+    local block = self.user_request_blocks[i]
+    if cursor_line >= block.record_start then return block end
   end
-  if start_line == nil then return nil end
-  content_lines = vim.list_slice(content_lines, 1, #content_lines - 1)
-  local content = table.concat(content_lines, "\n")
-  return {
-    start_line = current_resp_start_line + start_line - 1,
-    end_line = current_resp_start_line + end_line - 1,
-    content = content,
-  }
+  return nil
 end
 
 function Sidebar:is_cursor_in_user_request_block()
@@ -1472,42 +1455,22 @@ function Sidebar:bind_sidebar_keys(codeblocks)
 
   ---@param direction "next" | "prev"
   local function jump_to_prompt(direction)
-    local current_request_block = self:get_current_user_request_block()
     local current_line = Utils.get_cursor_pos(self.containers.result.winid)
-    if not current_request_block then
-      Utils.error("No prompt found")
-      return
-    end
-    if
-      (current_request_block.start_line > current_line and direction == "next")
-      or (current_request_block.end_line < current_line and direction == "prev")
-    then
-      api.nvim_win_set_cursor(self.containers.result.winid, { current_request_block.start_line, 0 })
-      return
-    end
-    local start_search_line = current_line
-    local result_lines = Utils.get_buf_lines(0, -1, self.containers.result.bufnr)
-    local end_search_line = direction == "next" and #result_lines or 1
-    local step = direction == "next" and 1 or -1
-    ---@type integer|nil
-    local query_pos
-    for i = start_search_line, end_search_line, step do
-      local result_line = result_lines[i]
-      if result_line == RESP_SEPARATOR then
-        query_pos = direction == "next" and i + 1 or i - 1
+    ---@type AvanteRespUserRequestBlock?
+    local target
+    for _, block in ipairs(self.user_request_blocks) do
+      if direction == "next" and block.start_line > current_line then
+        target = block
         break
+      elseif direction == "prev" and block.end_line < current_line then
+        target = block
       end
     end
-    if not query_pos then
+    if target then
+      api.nvim_win_set_cursor(self.containers.result.winid, { target.start_line, 0 })
+    else
       Utils.error("No other prompt found " .. (direction == "next" and "below" or "above"))
-      return
     end
-    current_request_block = self:get_current_user_request_block(query_pos)
-    if not current_request_block then
-      Utils.error("No prompt found")
-      return
-    end
-    api.nvim_win_set_cursor(self.containers.result.winid, { current_request_block.start_line, 0 })
   end
 
   vim.keymap.set(
@@ -2017,7 +1980,8 @@ function Sidebar:update_content(content, opts)
   ---@type table<string, [integer, integer]>
   local tool_message_positions
   if not self._cached_history_lines or self._history_cache_invalidated then
-    history_lines, tool_message_positions = self:get_history_lines(self.chat_history, self.show_logo)
+    history_lines, tool_message_positions, self.user_request_blocks =
+      self:get_history_lines(self.chat_history, self.show_logo)
     self.tool_message_positions = tool_message_positions
     self._cached_history_lines = history_lines
     self._history_cache_invalidated = false
@@ -2310,6 +2274,7 @@ end
 ---@param ignore_record_prefix boolean | nil
 ---@return avante.ui.Line[] history_lines
 ---@return table<string, [integer, integer]> tool_message_positions
+---@return AvanteRespUserRequestBlock[] user_request_blocks
 function Sidebar:get_history_lines(history, ignore_record_prefix)
   local history_messages = History.get_history_messages(history)
   local ctx = {}
@@ -2317,6 +2282,8 @@ function Sidebar:get_history_lines(history, ignore_record_prefix)
   local res = {}
   ---@type table<string, [integer, integer]>
   local tool_message_positions = {}
+  ---@type AvanteRespUserRequestBlock[]
+  local user_request_blocks = {}
   local is_first_user_submission = true
   for _, message in ipairs(history_messages) do
     local lines = self:get_message_lines(ctx, message, history_messages, ignore_record_prefix)
@@ -2331,6 +2298,19 @@ function Sidebar:get_history_lines(history, ignore_record_prefix)
         end
       end
       is_first_user_submission = false
+      if not ignore_record_prefix then
+        -- Only the final quoted lines of this submission are the prompt. Selected code may contain quotes too.
+        local first = #lines
+        while first > 1 and vim.startswith(tostring(lines[first - 1]), "> ") do
+          first = first - 1
+        end
+        table.insert(user_request_blocks, {
+          record_start = #res + 1,
+          start_line = #res + first,
+          end_line = #res + #lines,
+          content = message.displayed_content or Render.message_to_text(message, history_messages),
+        })
+      end
     end
     if message.message.role == "assistant" and not message.just_for_display and tostring(lines[1]) ~= "" then
       table.insert(lines, 1, Line:new({ { "" } }))
@@ -2345,7 +2325,7 @@ function Sidebar:get_history_lines(history, ignore_record_prefix)
   table.insert(res, Line:new({ { "" } }))
   table.insert(res, Line:new({ { "" } }))
   table.insert(res, Line:new({ { "" } }))
-  return res, tool_message_positions
+  return res, tool_message_positions, user_request_blocks
 end
 
 ---@param message avante.HistoryMessage
