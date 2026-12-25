@@ -661,6 +661,15 @@ M._defaults = {
       context_window = 1048576,
       api_key_name = "NODECODE_API_KEY",
     },
+    -- Rapid-MLX local server on Apple Silicon (`rapid-mlx serve <model> --port 8000`); no API key required.
+    ["rapid-mlx"] = {
+      __inherited_from = "openai",
+      use_response_api = false,
+      support_previous_response_id = false,
+      endpoint = "http://127.0.0.1:8000/v1",
+      model = "default",
+      api_key_name = "",
+    },
   },
   ---Specify the special dual_boost mode
   ---1. enabled: Whether to enable dual_boost mode. Default to false.
