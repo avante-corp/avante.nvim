@@ -282,6 +282,7 @@ end
 ---@field embed avante.Config.RagServiceModel Embedding model configuration.
 
 ---@class avante.CoreConfig: avante.Config
+---@field preferred_provider? avante.ProviderName Provider chosen in setup, with --save, by switching providers or by selecting a chat from history.
 local M = {}
 
 --- Default configuration for project-specific instruction file
@@ -323,6 +324,8 @@ M.instructions_file = "avante.md"
 ---
 ---Default provider on startup. An explicit :AvanteSwitchProvider --save choice takes precedence.
 ---If undefined, avante loads the last provider used.
+---Resuming the latest chat keeps your chosen provider unless the chat or provider uses ACP.
+---Selecting a non-ACP chat from history restores its model and selects its provider for this session.
 ---@field provider? avante.ProviderName
 ---
 ---"System" prompt. When specified as a function, it is evaluated every turn, for instance to update the list of MCP servers dynamically.
@@ -1208,6 +1211,7 @@ function M.setup(opts)
     end
   end
 
+  M.preferred_provider = (provider_configured or save_provider) and merged.provider or nil
   M._options = merged
 
   ---@diagnostic disable-next-line: undefined-field
