@@ -2,6 +2,7 @@
 ---
 ---@class avante.ui.Line
 ---@field sections avante.ui.LineSection[]
+---@field literal? boolean Skip Markdown math normalization for this line.
 ---@field new fun(self: avante.ui.Line, sections: avante.ui.LineSection[]): avante.ui.Line
 local M = {}
 M.__index = M

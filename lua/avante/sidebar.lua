@@ -125,6 +125,7 @@ local RESULT_BUF_HL_NAMESPACE = api.nvim_create_namespace("AVANTE_RESULT_BUF_HL"
 local PRIORITY = (vim.hl or vim.highlight).priorities.user
 
 local RESP_SEPARATOR = "-------"
+local REQUEST_ERROR_PREFIX = "\n\nError: "
 
 ---This is a list of known sidebar containers or sub-windows. They are listed in
 ---the order they appear in the sidebar, from top to bottom.
@@ -2002,6 +2003,7 @@ function Sidebar:update_content(content, opts)
   ---@type integer?
   local math_start_line
   for i, line in ipairs(history_lines) do
+    if line.literal then goto continue end
     local text = tostring(line)
     local delimiter = vim.trim(text)
     ---@type string?
@@ -2023,19 +2025,21 @@ function Sidebar:update_content(content, opts)
       local normalized, replacements = text:gsub("\\%((.-)\\%)", "$%1$")
       if replacements > 0 then history_lines[i] = Line:new({ { normalized } }) end
     end
+    ::continue::
   end
 
   if not Utils.is_valid_container(self.containers.result) then return end
 
   self:clear_state()
 
+  local bufnr = self.containers.result.bufnr
+  api.nvim_buf_clear_namespace(bufnr, RESULT_BUF_HL_NAMESPACE, 0, -1)
   local skip_line_count = 0
   if self.show_logo then
     skip_line_count = self:render_logo()
     self.skip_line_count = skip_line_count
   end
 
-  local bufnr = self.containers.result.bufnr
   Utils.unlock_buf(bufnr)
 
   Utils.update_buffer_lines(RESULT_BUF_HL_NAMESPACE, bufnr, self.old_result_lines, history_lines, skip_line_count)
@@ -2149,6 +2153,17 @@ end
 function Sidebar:_get_message_lines(ctx, message, messages, ignore_record_prefix)
   local expanded = self.expanded_message_uuids[message.uuid]
   if message.visible == false then return {} end
+  -- Saved failures are display-only. A model reply can contain exactly the same text.
+  local content = message.message.content
+  if message.just_for_display and type(content) == "string" and vim.startswith(content, REQUEST_ERROR_PREFIX) then
+    local lines = { Line:new({ { "" } }), Line:new({ { "" } }), Line:new({ { "Request failed", "DiagnosticError" } }) }
+    for _, detail in ipairs(vim.split(content:sub(#REQUEST_ERROR_PREFIX + 1), "\n")) do
+      local line = Line:new({ { detail, "DiagnosticError" } })
+      line.literal = true
+      table.insert(lines, line)
+    end
+    return lines
+  end
   local lines = Render.message_to_lines(message, messages, expanded)
   if message.is_user_submission and not ignore_record_prefix then
     ctx.selected_filepaths = message.selected_filepaths
@@ -3479,7 +3494,7 @@ function Sidebar:handle_submit(request)
       local msg_content = stop_opts.error
       if type(msg_content) ~= "string" then msg_content = vim.inspect(msg_content) end
       self:add_history_messages({
-        History.Message:new("assistant", "\n\nError: " .. msg_content, {
+        History.Message:new("assistant", REQUEST_ERROR_PREFIX .. msg_content, {
           just_for_display = true,
         }),
       }, { history = chat_history, bufnr = code_bufnr, project_root = history_project_root })
