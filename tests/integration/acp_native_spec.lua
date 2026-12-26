@@ -269,6 +269,63 @@ describe("ACP native integration", function()
     stop(client)
   end)
 
+  it("answers a form elicitation through the native module", function()
+    local seen
+    local client, ws = new_client("elicitation", {
+      on_elicitation = function(request, done)
+        seen = request
+        done({
+          action = "accept",
+          content = { plan = "full", tests = true, retries = 2, ratio = 0.5, checks = { "lint", "test" } },
+        })
+      end,
+    })
+
+    assert.is_nil(connect(client))
+    local _, load_err = load_session(client, ws.root)
+    assert.is_nil(load_err)
+    local result, prompt_err = operation(
+      "elicitation round trip",
+      function(done) client:send_prompt("s1", { { type = "text", text = "ask" } }, done) end
+    )
+    assert.is_nil(prompt_err)
+    assert.equals("end_turn", result.stopReason)
+    assert.equals("Pick a plan", seen.message)
+    assert.equals("full", seen.requestedSchema.properties.plan.oneOf[2].const)
+    local answer = table.concat(vim.fn.readfile(ws.scenario_marker), "")
+    for _, expected in ipairs({
+      '"action":"accept"',
+      '"plan":"full"',
+      '"tests":true',
+      '"retries":2,',
+      '"ratio":0.5',
+      '"checks":["lint","test"]',
+    }) do
+      assert.is_truthy(answer:find(expected, 1, true), expected .. " in " .. answer)
+    end
+    stop(client)
+  end)
+
+  it("answers a malformed elicitation response with an error and keeps the connection", function()
+    local client, ws = new_client("elicitation", {
+      on_elicitation = function(_, done) done({ action = "accept", content = { plan = { nested = true } } }) end,
+    })
+
+    assert.is_nil(connect(client))
+    local _, load_err = load_session(client, ws.root)
+    assert.is_nil(load_err)
+    local result, prompt_err = operation(
+      "malformed elicitation",
+      function(done) client:send_prompt("s1", { { type = "text", text = "ask" } }, done) end
+    )
+    assert.is_nil(prompt_err)
+    assert.equals("end_turn", result.stopReason)
+    local answer = table.concat(vim.fn.readfile(ws.scenario_marker), "")
+    assert.is_truthy(answer:find('"code":-32602', 1, true), answer)
+    assert.equals("ready", client.connection_state)
+    stop(client)
+  end)
+
   it("paginates session lists and reports a repeated cursor", function()
     local client, ws = new_client("list-pages")
     assert.is_nil(connect(client))

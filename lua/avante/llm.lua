@@ -954,6 +954,20 @@ function M._stream_acp(opts)
             sidebar = sidebar,
           }, opts.session_ctx, tool_call.kind)
         end,
+        on_elicitation = function(elicitation, callback)
+          local request = opts.acp_request
+          if not request or request.cancelled or request.finished then
+            callback(nil)
+            return
+          end
+          require("avante.ui.acp_elicitation").ask(elicitation, function(response)
+            if request.cancelled or request.finished then
+              callback(nil)
+            else
+              callback(response)
+            end
+          end)
+        end,
         on_read_file = function(path, line, limit, callback, error_callback)
           local abs_path = vim.fs.abspath(path)
           local lines, err, errname = Utils.read_file_from_buf_or_disk(abs_path)

@@ -8,12 +8,14 @@ use agent_client_protocol::util::MatchDispatch;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
     AgentCapabilities, AuthMethod, AuthenticateRequest, CancelNotification, ClientCapabilities,
-    ClientSessionCapabilities, CloseSessionRequest, ContentBlock, FileSystemCapabilities,
-    Implementation, InitializeRequest, McpServer, NoticeCapabilities, PermissionOptionId,
-    PromptRequest, ReadTextFileRequest, ReadTextFileResponse, RequestPermissionOutcome,
-    RequestPermissionRequest, RequestPermissionResponse, SelectedPermissionOutcome,
-    SessionNotification, SessionUpdate, SetSessionConfigOptionRequest, SetSessionModeRequest,
-    WriteTextFileRequest, WriteTextFileResponse,
+    ClientSessionCapabilities, CloseSessionRequest, ContentBlock, CreateElicitationRequest,
+    CreateElicitationResponse, ElicitationAction, ElicitationCapabilities,
+    ElicitationFormCapabilities, ElicitationMode, FileSystemCapabilities, Implementation,
+    InitializeRequest, McpServer, NoticeCapabilities, PermissionOptionId, PromptRequest,
+    ReadTextFileRequest, ReadTextFileResponse, RequestPermissionOutcome, RequestPermissionRequest,
+    RequestPermissionResponse, SelectedPermissionOutcome, SessionNotification, SessionUpdate,
+    SetSessionConfigOptionRequest, SetSessionModeRequest, WriteTextFileRequest,
+    WriteTextFileResponse,
 };
 use agent_client_protocol::{
     AcpAgent, AcpAgentConfig, Agent, Dispatch, JsonRpcRequest, RequestCancellationHandle, Responder,
@@ -74,6 +76,10 @@ enum PendingResponder {
         session_id: String,
         responder: Responder<RequestPermissionResponse>,
     },
+    Elicitation {
+        session_id: String,
+        responder: Responder<CreateElicitationResponse>,
+    },
     Read {
         session_id: String,
         responder: Responder<ReadTextFileResponse>,
@@ -88,6 +94,7 @@ impl PendingResponder {
     fn session_id(&self) -> &str {
         match self {
             Self::Permission { session_id, .. }
+            | Self::Elicitation { session_id, .. }
             | Self::Read { session_id, .. }
             | Self::Write { session_id, .. } => session_id,
         }
@@ -98,6 +105,9 @@ impl PendingResponder {
             Self::Permission { responder, .. } => responder.respond(
                 RequestPermissionResponse::new(RequestPermissionOutcome::Cancelled),
             ),
+            Self::Elicitation { responder, .. } => {
+                responder.respond(CreateElicitationResponse::new(ElicitationAction::Cancel))
+            }
             Self::Read { responder, .. } => responder.respond_with_error(
                 agent_client_protocol::Error::invalid_request().data("session closed"),
             ),
@@ -162,7 +172,10 @@ async fn run(
             let client_capabilities = ClientCapabilities::new().fs(FileSystemCapabilities::new()
                 .read_text_file(config.read_text_file)
                 .write_text_file(config.write_text_file))
-                .session(ClientSessionCapabilities::new().notices(NoticeCapabilities::new()));
+                .session(ClientSessionCapabilities::new().notices(NoticeCapabilities::new()))
+                .elicitation(config.elicitation.then(|| {
+                    ElicitationCapabilities::new().form(ElicitationFormCapabilities::new())
+                }));
             let initialize = InitializeRequest::new(ProtocolVersion::V1)
                 .client_capabilities(client_capabilities)
                 .client_info(client_implementation());
@@ -818,6 +831,12 @@ fn dispatch(
         } => {
             let _ = respond_permission(responders, request_id, option_id);
         }
+        Command::RespondElicitation {
+            request_id,
+            response,
+        } => {
+            let _ = respond_elicitation(responders, request_id, response);
+        }
         Command::RespondRead {
             request_id,
             content,
@@ -895,6 +914,9 @@ async fn route_dispatch(
     let read_events = Arc::clone(events);
     let write_events = Arc::clone(events);
     let permission_responders = Arc::clone(responders);
+    let elicitation_events = Arc::clone(events);
+    let elicitation_sessions = Arc::clone(sessions);
+    let elicitation_responders = Arc::clone(responders);
     let read_responders = Arc::clone(responders);
     let write_responders = Arc::clone(responders);
     let read_roots = roots.clone();
@@ -964,6 +986,44 @@ async fn route_dispatch(
                     );
             }
             permission_events.push(Event::PermissionRequest {
+                request_id,
+                request: to_json(request)?,
+            });
+            Ok(())
+        })
+        .await
+        .if_request(async move |request: CreateElicitationRequest, responder| {
+            // Only form mode is advertised; URL and future modes need their own consent flow.
+            if !matches!(request.mode, ElicitationMode::Form(_)) {
+                return responder.respond_with_error(
+                    agent_client_protocol::Error::invalid_params()
+                        .data("unsupported elicitation mode"),
+                );
+            }
+            let session_id = session_id_of_elicitation(&request);
+            let request_id = next_request_id.fetch_add(1, Ordering::Relaxed);
+            {
+                // Same ordering as permissions: a request crossing a cancel is answered as cancelled.
+                let sessions = elicitation_sessions.lock().map_err(|_| state_error())?;
+                if sessions
+                    .get(session_id.as_str())
+                    .is_none_or(|session| session.cancel_deadline.is_some())
+                {
+                    return responder
+                        .respond(CreateElicitationResponse::new(ElicitationAction::Cancel));
+                }
+                elicitation_responders
+                    .lock()
+                    .map_err(|_| state_error())?
+                    .insert(
+                        request_id,
+                        PendingResponder::Elicitation {
+                            session_id,
+                            responder,
+                        },
+                    );
+            }
+            elicitation_events.push(Event::ElicitationRequest {
                 request_id,
                 request: to_json(request)?,
             });
@@ -1312,6 +1372,30 @@ fn respond_permission(
     responder.respond(RequestPermissionResponse::new(outcome))
 }
 
+fn session_id_of_elicitation(request: &CreateElicitationRequest) -> String {
+    use agent_client_protocol::v1::schema::ElicitationScope;
+    match &request.mode {
+        ElicitationMode::Form(form) => match &form.scope {
+            ElicitationScope::Session(scope) => scope.session_id.to_string(),
+            _ => String::new(),
+        },
+        _ => String::new(),
+    }
+}
+
+fn respond_elicitation(
+    responders: &Responders,
+    request_id: u64,
+    response: CreateElicitationResponse,
+) -> agent_client_protocol::Result<()> {
+    let responder = take_responder(responders, request_id)?;
+    let PendingResponder::Elicitation { responder, .. } = responder else {
+        return Err(agent_client_protocol::Error::invalid_request()
+            .data("response type does not match elicitation request"));
+    };
+    responder.respond(response)
+}
+
 fn respond_read(
     responders: &Responders,
     request_id: u64,
@@ -1341,6 +1425,7 @@ fn respond_error(
 ) -> agent_client_protocol::Result<()> {
     match take_responder(responders, request_id)? {
         PendingResponder::Permission { responder, .. } => responder.respond_with_error(error),
+        PendingResponder::Elicitation { responder, .. } => responder.respond_with_error(error),
         PendingResponder::Read { responder, .. } => responder.respond_with_error(error),
         PendingResponder::Write { responder, .. } => responder.respond_with_error(error),
     }
@@ -1392,6 +1477,9 @@ fn cancel_pending_permissions(
                 matches!(
                     responder,
                     PendingResponder::Permission {
+                        session_id: pending_session_id,
+                        ..
+                    } | PendingResponder::Elicitation {
                         session_id: pending_session_id,
                         ..
                     } if pending_session_id == session_id
@@ -1568,6 +1656,24 @@ mod tests {
             read_text_file: bool,
             write_text_file: bool,
         ) -> Self {
+            Self::start_with(
+                label,
+                scenario,
+                auth_method,
+                read_text_file,
+                write_text_file,
+                false,
+            )
+        }
+
+        fn start_with(
+            label: &str,
+            scenario: &str,
+            auth_method: Option<&str>,
+            read_text_file: bool,
+            write_text_file: bool,
+            elicitation: bool,
+        ) -> Self {
             let nonce = SystemTime::now()
                 .duration_since(SystemTime::UNIX_EPOCH)
                 .unwrap()
@@ -1615,6 +1721,7 @@ mod tests {
                     auth_method: auth_method.map(ToString::to_string),
                     read_text_file,
                     write_text_file,
+                    elicitation,
                     session_close_timeout_ms: 1_000,
                 },
                 Arc::clone(&events),
@@ -1716,6 +1823,7 @@ mod tests {
                 auth_method: None,
                 read_text_file: false,
                 write_text_file: false,
+                elicitation: false,
                 session_close_timeout_ms: 1_000,
             },
             Arc::clone(&events),
@@ -1946,6 +2054,7 @@ mod tests {
                 auth_method: None,
                 read_text_file: true,
                 write_text_file: true,
+                elicitation: false,
                 session_close_timeout_ms: 1_000,
             },
             Arc::clone(&events),
@@ -2330,6 +2439,156 @@ mod tests {
         agent.cleanup();
     }
 
+    fn elicitation_response(
+        agent: &TestAgent,
+        request_id: u64,
+        response: serde_json::Value,
+    ) -> String {
+        agent
+            .commands
+            .send(Command::RespondElicitation {
+                request_id,
+                response: serde_json::from_value(response).unwrap(),
+            })
+            .unwrap();
+        wait_for_event(&agent.events, "elicitation prompt completion", |event| {
+            matches!(
+                event,
+                Event::OperationCompleted {
+                    operation_id: 2,
+                    ..
+                }
+            )
+        });
+        std::fs::read_to_string(&agent.scenario_marker).unwrap()
+    }
+
+    fn pending_elicitation(agent: &TestAgent) -> (u64, serde_json::Value) {
+        wait_for_event(&agent.events, "elicitation request", |event| {
+            matches!(event, Event::ElicitationRequest { .. })
+        });
+        agent
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .find_map(|event| match event {
+                Event::ElicitationRequest {
+                    request_id,
+                    request,
+                } => Some((*request_id, request.clone())),
+                _ => None,
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn stdio_worker_round_trips_form_elicitation() {
+        let agent = TestAgent::start_with("elicit", "elicitation", None, false, false, true);
+        agent.wait_ready();
+        agent.load(1);
+        agent.prompt(2, "ask me");
+        let (request_id, request) = pending_elicitation(&agent);
+        assert_eq!(request["mode"], "form");
+        assert_eq!(request["sessionId"], "s1");
+        assert_eq!(request["message"], "Pick a plan");
+        assert_eq!(
+            request["requestedSchema"]["properties"]["plan"]["oneOf"][1]["const"],
+            "full"
+        );
+
+        let answer = elicitation_response(
+            &agent,
+            request_id,
+            serde_json::json!({
+                "action": "accept",
+                "content": { "plan": "full", "tests": true, "retries": 2 }
+            }),
+        );
+        assert!(answer.contains(r#""action":"accept""#), "{answer}");
+        assert!(answer.contains(r#""plan":"full""#), "{answer}");
+        assert!(answer.contains(r#""retries":2"#), "{answer}");
+        assert!(answer.contains(r#""tests":true"#), "{answer}");
+        agent.stop();
+        agent.cleanup();
+    }
+
+    #[test]
+    fn stdio_worker_rejects_url_elicitation_and_forwards_a_decline() {
+        let agent =
+            TestAgent::start_with("elicit-decline", "elicitation", None, false, false, true);
+        agent.wait_ready();
+        agent.load(1);
+        agent.prompt(2, "ask me");
+        let (request_id, _) = pending_elicitation(&agent);
+        assert_eq!(
+            agent
+                .events
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|event| matches!(event, Event::ElicitationRequest { .. }))
+                .count(),
+            1,
+            "URL-mode elicitation must not reach Lua"
+        );
+        let answer = elicitation_response(
+            &agent,
+            request_id,
+            serde_json::json!({ "action": "decline" }),
+        );
+        assert!(answer.contains(r#""action":"decline""#), "{answer}");
+        agent.stop();
+        agent.cleanup();
+    }
+
+    #[test]
+    fn stdio_worker_cancels_pending_elicitation_with_the_prompt() {
+        let agent = TestAgent::start_with(
+            "elicit-cancel",
+            "elicitation-cancel",
+            None,
+            false,
+            false,
+            true,
+        );
+        agent.wait_ready();
+        agent.load(1);
+        agent.prompt(2, "ask me");
+        pending_elicitation(&agent);
+        agent
+            .commands
+            .send(Command::Cancel {
+                session_id: "s1".to_string(),
+            })
+            .unwrap();
+        wait_for_event(&agent.events, "cancelled prompt", |event| {
+            matches!(
+                event,
+                Event::OperationCompleted {
+                    operation_id: 2,
+                    result,
+                } if result["stopReason"] == "cancelled"
+            )
+        });
+        let answer = std::fs::read_to_string(&agent.scenario_marker).unwrap();
+        assert!(answer.contains(r#""action":"cancel""#), "{answer}");
+        agent.stop();
+        agent.cleanup();
+    }
+
+    #[test]
+    fn stdio_worker_does_not_advertise_elicitation_without_a_handler() {
+        let agent = TestAgent::start("no-elicit", "no-elicitation", None, false, false);
+        agent.wait_ready();
+        agent.stop();
+        assert_eq!(
+            std::fs::read_to_string(&agent.scenario_marker).unwrap(),
+            "no elicitation capability"
+        );
+        agent.cleanup();
+    }
+
     #[test]
     fn stdio_worker_paginates_session_lists() {
         let agent = TestAgent::start("list", "list-pages", None, false, false);
@@ -2454,6 +2713,7 @@ mod tests {
                 auth_method: None,
                 read_text_file: false,
                 write_text_file: false,
+                elicitation: false,
                 session_close_timeout_ms: 1_000,
             },
             Arc::clone(&events),

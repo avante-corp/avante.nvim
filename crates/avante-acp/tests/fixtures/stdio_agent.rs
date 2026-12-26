@@ -82,6 +82,79 @@ fn main() {
 
     for line in stdin.lock().lines() {
         let line = line.expect("stdin must be readable");
+        if line.contains("\"method\":\"initialize\"") {
+            if scenario.starts_with("elicitation") {
+                assert!(line.contains(r#""elicitation":{"form":{}}"#), "{line}");
+                assert!(!line.contains(r#""url":"#), "{line}");
+            } else if scenario == "no-elicitation" {
+                assert!(!line.contains("elicitation"), "{line}");
+                std::fs::write(
+                    std::env::var_os("AVANTE_ACP_TEST_SCENARIO_MARKER")
+                        .expect("scenario marker path must be configured"),
+                    "no elicitation capability",
+                )
+                .expect("scenario marker must be writable");
+            }
+        }
+        if scenario.starts_with("elicitation") && line.contains("\"method\":\"session/prompt\"") {
+            pending_prompt_id = Some(request_id(&line).to_string());
+            send(
+                &mut stdout,
+                r#"{"jsonrpc":"2.0","id":401,"method":"elicitation/create","params":{"mode":"url","sessionId":"s1","elicitationId":"e1","url":"https://example.com/login","message":"Sign in"}}"#,
+            );
+            send(
+                &mut stdout,
+                r#"{"jsonrpc":"2.0","id":400,"method":"elicitation/create","params":{"mode":"form","sessionId":"s1","message":"Pick a plan","requestedSchema":{"type":"object","properties":{"plan":{"type":"string","title":"Plan","oneOf":[{"const":"quick","title":"Quick"},{"const":"full","title":"Full"}]},"tests":{"type":"boolean","title":"Run tests"},"retries":{"type":"integer","minimum":0}},"required":["plan"]}}}"#,
+            );
+            pending_client_responses = 2;
+            pending_cancel_messages = 2;
+            continue;
+        }
+        if scenario.starts_with("elicitation") && line.contains("\"id\":401") {
+            assert!(line.contains("\"code\":-32602"), "{line}");
+            pending_client_responses -= 1;
+            continue;
+        }
+        if scenario == "elicitation" && line.contains("\"id\":400") {
+            std::fs::write(
+                std::env::var_os("AVANTE_ACP_TEST_SCENARIO_MARKER")
+                    .expect("scenario marker path must be configured"),
+                &line,
+            )
+            .expect("scenario marker must be writable");
+            pending_client_responses -= 1;
+            assert_eq!(
+                pending_client_responses, 0,
+                "URL-mode reply must arrive first"
+            );
+            respond(
+                &mut stdout,
+                pending_prompt_id.take().as_deref().unwrap(),
+                r#"{"stopReason":"end_turn"}"#,
+            );
+            continue;
+        }
+        if scenario == "elicitation-cancel"
+            && (line.contains("\"id\":400") || line.contains("\"method\":\"session/cancel\""))
+        {
+            if line.contains("\"id\":400") {
+                std::fs::write(
+                    std::env::var_os("AVANTE_ACP_TEST_SCENARIO_MARKER")
+                        .expect("scenario marker path must be configured"),
+                    &line,
+                )
+                .expect("scenario marker must be writable");
+            }
+            pending_cancel_messages -= 1;
+            if pending_cancel_messages == 0 {
+                respond(
+                    &mut stdout,
+                    pending_prompt_id.take().as_deref().unwrap(),
+                    r#"{"stopReason":"cancelled"}"#,
+                );
+            }
+            continue;
+        }
         if scenario == "notices" && line.contains("\"method\":\"initialize\"") {
             assert!(line.contains("\"notices\":{}"));
             assert!(!line.contains("\"compaction\""));

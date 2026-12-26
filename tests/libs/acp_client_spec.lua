@@ -34,6 +34,7 @@ describe("ACPClient native adapter", function()
     end
     for _, name in ipairs({
       "respond_permission",
+      "respond_elicitation",
       "respond_read_text_file",
       "respond_write_text_file",
       "respond_error",
@@ -394,6 +395,124 @@ describe("ACPClient native adapter", function()
     assert.same({ method = "respond_permission", args = { 10, "allow" } }, native.calls[1])
     assert.same({ method = "respond_read_text_file", args = { 11, "contents" } }, native.calls[2])
     assert.same({ method = "respond_write_text_file", args = { 12 } }, native.calls[3])
+  end)
+
+  it("answers form elicitations through the native responder", function()
+    local seen
+    local client, native = ready_client({
+      on_elicitation = function(request, done)
+        seen = request
+        done({ action = "accept", content = { plan = "full", retries = 2 } })
+      end,
+    })
+
+    client:_handle_event({
+      type = "elicitation_request",
+      requestId = 10,
+      request = { sessionId = "s1", mode = "form", message = "Pick", requestedSchema = { properties = {} } },
+    })
+
+    assert.equals("Pick", seen.message)
+    assert.same({
+      method = "respond_elicitation",
+      args = { 10, { action = "accept", content = { plan = "full", retries = 2 } } },
+    }, native.calls[1])
+  end)
+
+  it("maps a dismissed elicitation to cancel and keeps decline", function()
+    local answers = { nil, { action = "decline" } }
+    local index = 0
+    local client, native = ready_client({
+      on_elicitation = function(_, done)
+        index = index + 1
+        done(answers[index])
+      end,
+    })
+
+    for request_id = 10, 11 do
+      client:_handle_event({
+        type = "elicitation_request",
+        requestId = request_id,
+        request = { sessionId = "s1", mode = "form", message = "Pick", requestedSchema = {} },
+      })
+    end
+
+    assert.same({ method = "respond_elicitation", args = { 10, { action = "cancel" } } }, native.calls[1])
+    assert.same({ method = "respond_elicitation", args = { 11, { action = "decline" } } }, native.calls[2])
+  end)
+
+  it("drops empty accepted content and rejects unknown elicitation actions", function()
+    local answers = { { action = "accept", content = {} }, { action = "maybe" } }
+    local index = 0
+    local client, native = ready_client({
+      on_elicitation = function(_, done)
+        index = index + 1
+        done(answers[index])
+      end,
+    })
+
+    for request_id = 10, 11 do
+      client:_handle_event({
+        type = "elicitation_request",
+        requestId = request_id,
+        request = { sessionId = "s1", mode = "form", message = "Pick", requestedSchema = {} },
+      })
+    end
+
+    assert.same({ method = "respond_elicitation", args = { 10, { action = "accept" } } }, native.calls[1])
+    assert.same({
+      method = "respond_error",
+      args = { 11, "invalid_input", "Elicitation handler must return accept, decline or cancel" },
+    }, native.calls[2])
+  end)
+
+  it("advertises form elicitation only when a handler is configured", function()
+    local function native_config_for(handlers)
+      local client = ACPClient:new({ command = "agent", args = {}, handlers = handlers })
+      local captured
+      client._native_module = {
+        new = function(config)
+          captured = config
+          return { start = function() end, stop = function() end }
+        end,
+      }
+      client._start_polling = function() end
+      client:connect(function() end)
+      return captured
+    end
+
+    assert.is_true(native_config_for({ on_elicitation = function() end }).elicitation)
+    assert.is_false(native_config_for({}).elicitation)
+  end)
+
+  it("reports elicitations without a handler as unsupported", function()
+    local client, native = ready_client()
+
+    client:_handle_event({
+      type = "elicitation_request",
+      requestId = 10,
+      request = { sessionId = "s1", mode = "form", message = "Pick", requestedSchema = {} },
+    })
+
+    assert.same({
+      method = "respond_error",
+      args = { 10, "unsupported", "Elicitation handler not configured" },
+    }, native.calls[1])
+  end)
+
+  it("cancels elicitations for a session that is not active", function()
+    local called = false
+    local client, native = ready_client({ on_elicitation = function() called = true end })
+    client.active_session_id = "s1"
+
+    client:_handle_event({
+      type = "elicitation_request",
+      requestId = 10,
+      request = { sessionId = "other", mode = "form", message = "Pick", requestedSchema = {} },
+    })
+
+    assert.is_false(called)
+    assert.same({ method = "respond_elicitation", args = { 10, { action = "cancel" } } }, native.calls[1])
   end)
 
   it("sends semantic responder errors for Rust to map to ACP errors", function()
