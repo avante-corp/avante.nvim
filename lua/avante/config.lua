@@ -670,6 +670,17 @@ M._defaults = {
       model = "default",
       api_key_name = "",
     },
+    -- dory2-metal local server on Apple Silicon (`dory serve`); no API key required.
+    -- `dory2-4b-k1` (fastest) to `dory2-4b-k4` (best) set how often the model loops over each token.
+    ["dory2-metal"] = {
+      __inherited_from = "openai",
+      use_response_api = false,
+      support_previous_response_id = false,
+      endpoint = "http://127.0.0.1:8427/v1",
+      model = "dory2-4b",
+      context_window = 65536,
+      api_key_name = "",
+    },
   },
   ---Specify the special dual_boost mode
   ---1. enabled: Whether to enable dual_boost mode. Default to false.
