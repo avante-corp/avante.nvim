@@ -5,54 +5,57 @@ local SECRET = "sk-test-SECRET123"
 local URL = "https://api.example.com/v1/models"
 
 describe("avante.utils.curl", function()
-  local system, args, options, on_exit, result
+  local system, args, options, on_exit, result, files
 
   before_each(function()
+    files = {}
     result = { code = 0, signal = 0, stdout = "{}\n200", stderr = "" }
     system = stub(vim, "system", function(command, opts, callback)
       args, options, on_exit = command, opts, callback
+      for i, arg in ipairs(args) do
+        local path = arg:match("^@(.+)") or (args[i - 1] == "--config" and arg)
+        if path and path ~= "-" then
+          local file = assert(io.open(path, "r"))
+          files[#files + 1] = {
+            path = path,
+            content = file:read("*a"),
+            mode = bit.band(assert(vim.uv.fs_stat(path)).mode, 511),
+          }
+          file:close()
+        end
+      end
       return { wait = function() return result end }
     end)
   end)
 
-  after_each(function() system:revert() end)
+  after_each(function()
+    system:revert()
+    for _, file in ipairs(files) do
+      assert.is_nil(vim.uv.fs_stat(file.path))
+    end
+  end)
 
-  it("passes request values unchanged as separate arguments and sends the body through stdin", function()
+  it("keeps headers and auth off the command line and preserves request options", function()
     local opts = {
       headers = { X_Api_Key = 'Bearer "' .. SECRET .. "\\" },
       auth = 'user:se"cr\\et-' .. SECRET,
       body = '{"key":"' .. SECRET .. '"}',
-      proxy = 'http://user:se"cr\\et-' .. SECRET .. "@localhost:8080",
+      proxy = "http://localhost:8080",
       insecure = true,
       timeout = 1000,
     }
     local original = vim.deepcopy(opts)
-    local url = URL .. '?api_key="se\\cret-' .. SECRET
-    assert.same({ status = 200, body = "{}", exit = 0 }, Curl.post(url, opts))
-    assert.same({
-      "curl",
-      "--disable",
-      "--silent",
-      "--show-error",
-      "--request",
-      "POST",
-      "--write-out",
-      "\n%{http_code}",
-      "--url",
-      url,
-      "--user",
-      opts.auth,
-      "--proxy",
-      opts.proxy,
-      "--header",
-      "X-Api-Key: " .. opts.headers.X_Api_Key,
-      "--data-binary",
-      "@-",
-      "--insecure",
-      unpack(package.config:sub(1, 1) ~= "\\" and { "--compressed" } or {}),
-    }, args)
+    assert.same({ status = 200, body = "{}", exit = 0 }, Curl.post(URL, opts))
+    assert.is_nil(table.concat(args, " "):find(SECRET, 1, true))
+    assert.equals(2, #files)
+    assert.equals('user = "user:se\\"cr\\\\et-' .. SECRET .. '"\n', files[1].content)
+    assert.equals("X-Api-Key: " .. opts.headers.X_Api_Key, files[2].content)
+    for _, file in ipairs(files) do
+      assert.equals(384, file.mode)
+    end
     assert.equals(opts.body, options.stdin)
     assert.equals(opts.timeout, options.timeout)
+    assert.is_true(vim.tbl_contains(args, opts.proxy))
     assert.is_true(vim.tbl_contains(args, "--insecure"))
     assert.is_true(vim.tbl_contains(args, "@-"))
     assert.same(original, opts)
@@ -72,6 +75,7 @@ describe("avante.utils.curl", function()
       end
     end
     assert.stub(system).was_not_called()
+    assert.equals(0, #files)
   end)
 
   it("rejects header control characters before starting curl", function()
@@ -86,6 +90,7 @@ describe("avante.utils.curl", function()
       end
     end
     assert.stub(system).was_not_called()
+    assert.equals(0, #files)
   end)
 
   it("sets the default process timeout for async requests", function()
@@ -118,9 +123,10 @@ describe("avante.utils.curl", function()
     assert.is_falsy(options.text)
   end)
 
-  it("completes async callbacks", function()
+  it("completes async callbacks and cleans up private files", function()
     local callback = stub.new()
     Curl.get(URL, { headers = { Authorization = SECRET }, callback = callback })
+    assert.is_not_nil(vim.uv.fs_stat(files[1].path))
     on_exit(result)
     assert.stub(callback).was_called_with({ status = 200, body = "{}", exit = 0 })
   end)
@@ -144,9 +150,18 @@ describe("avante.utils.curl", function()
     assert.has_error(function() on_exit({ code = 7, signal = 0, stderr = "curl failed" }) end, "curl failed")
   end)
 
-  it("propagates curl spawn errors", function()
-    system.invokes(function() error("curl: Executable not found", 0) end)
-    assert.has_error(function() Curl.get(URL, { auth = SECRET }) end, "curl: Executable not found")
+  it("propagates curl spawn errors and cleans up after them", function()
+    system.invokes(function(command)
+      for i, arg in ipairs(command) do
+        if arg == "--config" then files[#files + 1] = { path = command[i + 1] } end
+        if arg == "--header" then files[#files + 1] = { path = command[i + 1]:sub(2) } end
+      end
+      error("curl: Executable not found", 0)
+    end)
+    assert.has_error(function()
+      Curl.get(URL, { auth = SECRET, headers = { Authorization = SECRET } })
+    end, "curl: Executable not found")
+    assert.equals(2, #files)
   end)
 
   it("passes a URL starting with a dash as an option value", function()
@@ -177,6 +192,75 @@ it("waits for a real curl process to finish its callback", function()
   os.remove(path)
   assert.is_true(ok, err)
   assert.same({ status = 0, body = body, exit = 0 }, response)
+end)
+
+it("delivers headers and auth from private files in a real request", function()
+  local proxies = { "http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY" }
+  local saved = {}
+  for _, name in ipairs(proxies) do
+    saved[name] = vim.env[name] or false
+    vim.env[name] = nil
+  end
+  local server = assert(vim.uv.new_tcp())
+  local clients = {}
+  local requests = {}
+  local function close_handles()
+    server:close()
+    for _, client in ipairs(clients) do
+      if not client:is_closing() then client:close() end
+    end
+  end
+  assert(server:bind("127.0.0.1", 0))
+  local port = assert(server:getsockname()).port
+  assert(server:listen(16, function(listen_err)
+    assert.is_nil(listen_err)
+    local client = assert(vim.uv.new_tcp())
+    clients[#clients + 1] = client
+    assert(server:accept(client))
+    local buffer = ""
+    client:read_start(function(read_err, data)
+      assert.is_nil(read_err)
+      if not data then return end
+      buffer = buffer .. data
+      local header_end = buffer:find("\r\n\r\n", 1, true)
+      if not header_end then return end
+      local content_length = tonumber(buffer:match("[Cc]ontent%-[Ll]ength:%s*(%d+)")) or 0
+      if #buffer < header_end + 3 + content_length then return end
+      requests[#requests + 1] = buffer
+      client:read_stop()
+      client:write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}", function()
+        client:shutdown(function() client:close() end)
+      end)
+    end)
+  end))
+  local response
+  local job = Curl.post("http://127.0.0.1:" .. port .. "/v1/models", {
+    headers = { Authorization = "Bearer " .. SECRET },
+    body = "{}",
+    callback = function(value) response = value end,
+  })
+  local ok, err = pcall(job.wait, job, 10000)
+  local auth_response
+  local auth_job = Curl.get("http://127.0.0.1:" .. port .. "/v1/models", {
+    auth = "user:password",
+    callback = function(value) auth_response = value end,
+  })
+  local auth_ok, auth_err = pcall(auth_job.wait, auth_job, 10000)
+  assert.is_true(vim.wait(2000, function() return #requests == 2 end), "server did not receive both requests")
+  close_handles()
+  for _, name in ipairs(proxies) do
+    if saved[name] == false then
+      vim.env[name] = nil
+    else
+      vim.env[name] = saved[name]
+    end
+  end
+  assert.is_true(ok, err)
+  assert.is_true(auth_ok, auth_err)
+  assert.is_true(requests[1]:find("Authorization: Bearer " .. SECRET, 1, true) ~= nil)
+  assert.is_true(requests[2]:find("Authorization: Basic dXNlcjpwYXNzd29yZA==", 1, true) ~= nil)
+  assert.same({ status = 200, body = "{}", exit = 0 }, response)
+  assert.same({ status = 200, body = "{}", exit = 0 }, auth_response)
 end)
 
 it("ignores a real curlrc that redirects response output to a file", function()
