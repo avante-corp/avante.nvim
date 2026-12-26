@@ -132,6 +132,7 @@ function Selection:submit_input(input)
 
   local full_response = ""
   local has_code_block = false
+  local waiting_for_replacement = true
   local start_line = self.selection.range.start.lnum
   local finish_line = self.selection.range.finish.lnum
 
@@ -151,15 +152,18 @@ function Selection:submit_input(input)
     ---@type string[]
     local response_lines = {}
     local in_code_block = false
+    local block_closed = false
     ---@type string
     local line_processed
     for _, line in ipairs(response_lines_) do
       if line:match("^<code>") then
         in_code_block = true
         has_code_block = true
+        block_closed = line:find("</code>", 1, true) ~= nil
         line_processed = line:gsub("^<code>", ""):gsub("</code>.*$", "")
         if line_processed ~= "" then table.insert(response_lines, line_processed) end
-      elseif line:match("</code>") then
+      elseif in_code_block and line:match("</code>") then
+        block_closed = true
         in_code_block = false
         line_processed = line:gsub("</code>.*$", "")
         if line_processed ~= "" then table.insert(response_lines, line_processed) end
@@ -173,6 +177,12 @@ function Selection:submit_input(input)
       local first_line = response_lines[1]
       local first_line_indentation = Utils.get_indentation(first_line)
       need_prepend_indentation = first_line_indentation ~= original_first_line_indentation
+    end
+    -- Keep tracking indentation, but don't overwrite the selection with a partial empty block.
+    if waiting_for_replacement then
+      local text = vim.trim(table.concat(response_lines, "\n"))
+      if not block_closed and vim.startswith("</code>", text) then return end
+      waiting_for_replacement = false
     end
     if need_prepend_indentation then
       for i, line in ipairs(response_lines) do
