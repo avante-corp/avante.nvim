@@ -340,7 +340,7 @@ function Sidebar:open(opts)
   local in_visual_mode = Utils.in_visual_mode() and self:in_code_win()
   if not self:is_open() then
     self:reset()
-    self:initialize()
+    self:initialize(opts.new_chat)
     if opts.selection then self.code.selection = opts.selection end
     self:render(opts)
     self:focus()
@@ -348,7 +348,7 @@ function Sidebar:open(opts)
     if in_visual_mode or opts.selection then
       self:close()
       self:reset()
-      self:initialize()
+      self:initialize(opts.new_chat)
       if opts.selection then self.code.selection = opts.selection end
       self:render(opts)
       Providers.check()
@@ -1887,13 +1887,21 @@ function Sidebar:toggle_code_window()
 end
 
 --- Initialize the sidebar instance.
+---@param new_chat? boolean
 ---@return avante.Sidebar The Sidebar instance.
-function Sidebar:initialize()
+function Sidebar:initialize(new_chat)
   self.code.winid = api.nvim_get_current_win()
   self.code.bufnr = api.nvim_get_current_buf()
   self.code.selection = Utils.get_visual_selection_and_range()
 
   if not self.code.bufnr or not api.nvim_buf_is_valid(self.code.bufnr) then return self end
+
+  -- The first render reloads this history before Sidebar:new_chat runs. Avoid
+  -- restoring the previous chat's provider and model for a fresh request.
+  if new_chat then
+    self.chat_history_project_root = Utils.root.get({ buf = self.code.bufnr })
+    self.chat_history = HistoryStorage.new(self.code.bufnr, self.chat_history_project_root)
+  end
 
   -- check if the filetype of self.code.bufnr is disabled
   local buf_ft = api.nvim_get_option_value("filetype", { buf = self.code.bufnr })
@@ -1914,7 +1922,7 @@ function Sidebar:initialize()
 
   if self.is_generating then
     self:reload_chat_history()
-  else
+  elseif not new_chat then
     self:reload_chat_history(HistoryStorage.get_latest_filename(self.code.bufnr, false))
   end
 

@@ -9,6 +9,30 @@ describe("Sidebar initial question", function()
   end)
   after_each(function() Config._options = original_options end)
 
+  it("keeps the selected provider for a new chat when the latest turn used another provider", function()
+    local storage = require("avante.history.storage")
+    local dir = vim.fn.tempname()
+    Config.override({
+      provider = "gemini",
+      history = { storage_path = dir },
+      behaviour = { auto_add_current_file = false },
+    })
+    local bufnr = vim.api.nvim_get_current_buf()
+    local previous = storage.new(bufnr)
+    previous.turn_contexts = { { provider = "openai", model = "previous-model" } }
+    storage.save(bufnr, previous)
+    local sidebar = setmetatable({ code = {}, file_selector = { reset = function() end } }, { __index = Sidebar })
+
+    sidebar:initialize(true)
+    sidebar:reload_chat_history() -- The render pass reloads the initialized chat.
+    local saved = storage.load(bufnr, previous.filename)
+    vim.fn.delete(dir, "rf")
+
+    assert.equals("gemini", Config.provider)
+    assert.not_equal(previous.filename, sidebar.chat_history.filename)
+    assert.same(previous.turn_contexts, saved.turn_contexts)
+  end)
+
   it("keeps a submitted question when the deferred zen layout renders", function()
     local sidebar = setmetatable({
       id = vim.api.nvim_get_current_tabpage(),
