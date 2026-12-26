@@ -117,6 +117,7 @@ end
 ---@field ask? boolean
 ---@field floating? boolean whether to open a floating input to enter the question
 ---@field new_chat? boolean whether to open a new chat
+---@field history_filename? string chat explicitly selected from history
 ---@field without_selection? boolean whether to open a new chat without selection
 ---@field sidebar_pre_render? fun(sidebar: avante.Sidebar)
 ---@field sidebar_post_render? fun(sidebar: avante.Sidebar)
@@ -315,7 +316,7 @@ function M.select_history(session_id)
       HistoryStorage.save_latest_filename(buf, filename)
       local Avante = require("avante")
       local was_open = Avante.is_sidebar_open()
-      if not was_open then Avante.open_sidebar({}) end
+      if not was_open then Avante.open_sidebar({ history_filename = filename }) end
       local sidebar = Avante.get()
       if was_open then
         sidebar:stop_acp_client()

@@ -340,7 +340,7 @@ function Sidebar:open(opts)
   local in_visual_mode = Utils.in_visual_mode() and self:in_code_win()
   if not self:is_open() then
     self:reset()
-    self:initialize()
+    self:initialize(opts.history_filename)
     if opts.selection then self.code.selection = opts.selection end
     self:render(opts)
     self:focus()
@@ -348,7 +348,7 @@ function Sidebar:open(opts)
     if in_visual_mode or opts.selection then
       self:close()
       self:reset()
-      self:initialize()
+      self:initialize(opts.history_filename)
       if opts.selection then self.code.selection = opts.selection end
       self:render(opts)
       Providers.check()
@@ -1887,8 +1887,9 @@ function Sidebar:toggle_code_window()
 end
 
 --- Initialize the sidebar instance.
+---@param history_filename? string
 ---@return avante.Sidebar The Sidebar instance.
-function Sidebar:initialize()
+function Sidebar:initialize(history_filename)
   self.code.winid = api.nvim_get_current_win()
   self.code.bufnr = api.nvim_get_current_buf()
   self.code.selection = Utils.get_visual_selection_and_range()
@@ -1915,7 +1916,8 @@ function Sidebar:initialize()
   if self.is_generating then
     self:reload_chat_history()
   else
-    self:reload_chat_history(HistoryStorage.get_latest_filename(self.code.bufnr, false))
+    local filename = history_filename or HistoryStorage.get_latest_filename(self.code.bufnr, false)
+    self:reload_chat_history(filename, nil, not history_filename)
   end
 
   return self
@@ -3076,7 +3078,8 @@ end
 
 ---@param filename? string
 ---@param project_root? string
-function Sidebar:reload_chat_history(filename, project_root)
+---@param auto_resume? boolean The filename came from the project's latest chat.
+function Sidebar:reload_chat_history(filename, project_root, auto_resume)
   self.token_count = nil
   if not self.code.bufnr or not api.nvim_buf_is_valid(self.code.bufnr) then return end
   project_root = project_root or Utils.root.get({ buf = self.code.bufnr })
@@ -3097,10 +3100,16 @@ function Sidebar:reload_chat_history(filename, project_root)
     local history = self.chat_history
     local contexts = history and history.turn_contexts or {}
     local context = contexts[#contexts]
-    -- New sessions keep the current defaults; saved sessions restore their provider and latest turn settings.
+    local selected = filename and not auto_resume
+    local preferred = not selected and Config.preferred_provider
+    if preferred and (Config.acp_providers[preferred] or Api.is_acp_provider()) then preferred = nil end
     if not self.is_generating and history and Config.acp_providers[history.acp_provider] then
       Config.override({ provider = history.acp_provider })
+    elseif not self.is_generating and preferred and context and preferred ~= context.provider then
+      -- Leave the active provider alone on redraw.
+      if not keep_shown and Config.provider ~= preferred then Config.override({ provider = preferred }) end
     elseif not self.is_generating and context and Config.providers[context.provider] then
+      if selected then Config.preferred_provider = context.provider end
       local params = vim.deepcopy(Providers[context.provider].extra_request_body or {})
       params.reasoning_effort = context.reasoning_effort
       if type(params.reasoning) == "table" then params.reasoning.effort = context.reasoning_effort end

@@ -376,6 +376,7 @@ function M.refresh(provider_name)
 
   local provider_changed = Config.provider ~= provider_name
   require("avante.config").override({ provider = provider_name })
+  Config.preferred_provider = provider_name
 
   if not require("avante.api").is_acp_provider() then
     ---@type AvanteProviderFunctor | AvanteBedrockProviderFunctor
