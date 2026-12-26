@@ -73,6 +73,35 @@ describe("Sidebar request history", function()
     end
   end)
 
+  it("distinguishes request failures from replies with the same text on redraw", function()
+    local text = "\n\nError: HttpError: connection failed\n请求超时 \\(id\\)"
+    local failure = HistoryMessage:new("assistant", text, { just_for_display = true })
+    local reply = HistoryMessage:new("assistant", text)
+    local sidebar = setmetatable({
+      containers = { result = { bufnr = bufnr } },
+      expanded_message_uuids = {},
+      chat_history = { messages = { failure, reply } },
+    }, { __index = Sidebar })
+
+    sidebar:update_content("")
+    sidebar:update_content("")
+    local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+    assert.equals("Request failed", lines[3])
+    assert.equals("HttpError: connection failed", lines[4])
+    assert.equals("请求超时 \\(id\\)", lines[5])
+    assert.equals("Error: HttpError: connection failed", lines[8])
+    assert.equals("请求超时 $id$", lines[9])
+
+    local ns = vim.api.nvim_get_namespaces().AVANTE_RESULT_BUF_HL
+    local marks = vim.api.nvim_buf_get_extmarks(bufnr, ns, 0, -1, { details = true })
+    assert.equals(3, #marks)
+    for i, mark in ipairs(marks) do
+      assert.equals(i + 1, mark[2])
+      assert.equals("DiagnosticError", mark[4].hl_group)
+    end
+    assert.same({ reply }, sidebar:get_history_messages_for_api({ all = true }))
+  end)
+
   it("rejects direct new-chat calls while generating", function()
     local sidebar = setmetatable({
       is_generating = true,
