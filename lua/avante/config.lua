@@ -670,6 +670,15 @@ M._defaults = {
       model = "default",
       api_key_name = "",
     },
+    sparkray = {
+      __inherited_from = "openai",
+      use_response_api = false,
+      support_previous_response_id = false,
+      endpoint = "https://api.sparkray.ai/v1",
+      model = "anthropic/claude-sonnet-5.6/chat",
+      context_window = 1000000,
+      api_key_name = "SPARKRAY_API_KEY",
+    },
   },
   ---Specify the special dual_boost mode
   ---1. enabled: Whether to enable dual_boost mode. Default to false.
