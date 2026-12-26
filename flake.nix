@@ -118,7 +118,7 @@
             };
 
             cargoDepsName = "avante";
-            cargoHash = "sha256-wj/9h6t6XiEtF9lM0sQYcxA2z+V4KprKteMNttBXTv4=";
+            cargoHash = "sha256-rrKAQOY/ofhYbzyQZq37/lo+wUii2z2GwR5eJAwQKuA=";
             cargoBuildFlags = [ "--package" pname ];
             nativeBuildInputs = [ pkgs.pkg-config pkgs.perl ];
             buildInputs = [ pkgs.aws-lc pkgs.oniguruma pkgs.zstd ];
