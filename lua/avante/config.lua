@@ -670,6 +670,29 @@ M._defaults = {
       model = "default",
       api_key_name = "",
     },
+    ainestra = {
+      __inherited_from = "openai",
+      use_response_api = false,
+      support_previous_response_id = false,
+      endpoint = "https://api.ainestracloud.com/v1",
+      model = "deepseek-v4.1-flash",
+      context_window = 1048576,
+      api_key_name = "AINESTRA_API_KEY",
+    },
+    ["ainestra-claude"] = {
+      __inherited_from = "claude",
+      endpoint = "https://api.ainestracloud.com",
+      model = "claude-sonnet-5-6",
+      context_window = 200000,
+      api_key_name = "AINESTRA_API_KEY",
+    },
+    ["ainestra-gemini"] = {
+      __inherited_from = "gemini",
+      endpoint = "https://api.ainestracloud.com/v1beta/models",
+      model = "gemini-4-hydrogen",
+      context_window = 1048576,
+      api_key_name = "AINESTRA_API_KEY",
+    },
   },
   ---Specify the special dual_boost mode
   ---1. enabled: Whether to enable dual_boost mode. Default to false.
