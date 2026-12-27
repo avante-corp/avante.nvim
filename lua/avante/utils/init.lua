@@ -1209,10 +1209,10 @@ function M.extract_shortcuts(content)
   local has_shortcuts = false
 
   for _, shortcut in ipairs(shortcuts) do
-    local pattern = "#" .. shortcut.name
+    local pattern = "#" .. vim.pesc(shortcut.name)
     if content:match(pattern) then
       has_shortcuts = true
-      new_content = string.gsub(new_content, pattern, shortcut.prompt)
+      new_content = string.gsub(new_content, pattern, function() return shortcut.prompt end)
     end
   end
 

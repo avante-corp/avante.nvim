@@ -121,6 +121,29 @@ describe("Utils", function()
     end)
   end)
 
+  describe("extract_shortcuts", function()
+    local Config = require("avante.config")
+    local original_shortcuts
+
+    before_each(function() original_shortcuts = Config._options.shortcuts end)
+
+    after_each(function() Config._options.shortcuts = original_shortcuts end)
+
+    it("should expand a prompt containing a percent sign", function()
+      Config._options.shortcuts = { { name = "cover", prompt = "Reach 100% coverage" } }
+      local new_content, has_shortcuts = Utils.extract_shortcuts("#cover now")
+      assert.is_true(has_shortcuts)
+      assert.equals("Reach 100% coverage now", new_content)
+    end)
+
+    it("should expand a shortcut name containing a hyphen", function()
+      Config._options.shortcuts = { { name = "fix-bug", prompt = "Fix the bug" } }
+      local new_content, has_shortcuts = Utils.extract_shortcuts("#fix-bug please")
+      assert.is_true(has_shortcuts)
+      assert.equals("Fix the bug please", new_content)
+    end)
+  end)
+
   describe("trim_think_content", function()
     it("should remove think content", function()
       local input = "<think>this should be removed</think> Hello World"
