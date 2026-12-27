@@ -782,7 +782,7 @@ function M.prepend_line_numbers(lines, start_line)
   start_line = start_line or 1
   return M.iter(lines)
     :enumerate()
-    :map(function(i, line) return string.format("L%d: %s", i + start_line, line) end)
+    :map(function(i, line) return string.format("L%d: %s", i + start_line - 1, line) end)
     :totable()
 end
 

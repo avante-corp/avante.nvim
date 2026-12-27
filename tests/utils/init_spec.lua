@@ -121,6 +121,13 @@ describe("Utils", function()
     end)
   end)
 
+  describe("prepend_line_numbers", function()
+    it("should number the first line with start_line", function()
+      assert.same({ "L1: a", "L2: b" }, Utils.prepend_line_numbers({ "a", "b" }))
+      assert.same({ "L5: a", "L6: b" }, Utils.prepend_line_numbers({ "a", "b" }, 5))
+    end)
+  end)
+
   describe("trim_think_content", function()
     it("should remove think content", function()
       local input = "<think>this should be removed</think> Hello World"
