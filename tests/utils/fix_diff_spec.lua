@@ -412,6 +412,23 @@ function Sidebar:adjust_layout()
     assert.equals(expected_diff, fixed_diff)
   end)
 
+  it("should fix unified diff with single-line hunk headers", function()
+    local diff = [[--- a.lua
++++ a.lua
+@@ -3 +3 @@
+-local x = 1
++local x = 2
+]]
+
+    local expected_diff = [[------- SEARCH
+local x = 1
+=======
+local x = 2
++++++++ REPLACE]]
+
+    assert.equals(expected_diff, Utils.fix_diff(diff))
+  end)
+
   it("should fix unified diff 2", function()
     local diff = [[
 @@ -3099,7 +3099,7 @@
