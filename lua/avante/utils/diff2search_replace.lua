@@ -15,7 +15,7 @@ end
 ---@param diff_text string
 ---@return string
 local function diff2search_replace(diff_text)
-  if not diff_text:match("@@%s*%-%d+,%d+%s%+") then return diff_text end
+  if not diff_text:match("@@%s*%-%d+,?%d*%s%+") then return diff_text end
 
   local blocks = {}
   local pos = 1
@@ -24,11 +24,11 @@ local function diff2search_replace(diff_text)
   -- 解析每一个 @@ 块
   while pos <= len do
     -- 找到下一个 @@ 起始
-    local start_at = diff_text:find("@@%s*%-%d+,%d+%s%+", pos)
+    local start_at = diff_text:find("@@%s*%-%d+,?%d*%s%+", pos)
     if not start_at then break end
 
     -- 找到该块结束位置（下一个 @@ 或文件末尾）
-    local next_at = diff_text:find("@@%s*%-%d+,%d+%s%+", start_at + 1)
+    local next_at = diff_text:find("@@%s*%-%d+,?%d*%s%+", start_at + 1)
     local block_end = next_at and (next_at - 1) or len
     local block = diff_text:sub(start_at, block_end)
 
