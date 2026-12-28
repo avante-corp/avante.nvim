@@ -1514,6 +1514,10 @@ Sidebar:clear_history()                           *avante-sidebar:clear_history*
 Sidebar:clear_state()                               *avante-sidebar:clear_state*
 
 
+Sidebar:stop_state_timer()                     *avante-sidebar:stop_state_timer*
+    Stop the timer of the next spinner frame. vim.defer_fn closes its timer when it fires, not when it is stopped.
+
+
 Sidebar:render_state()                             *avante-sidebar:render_state*
 
 
