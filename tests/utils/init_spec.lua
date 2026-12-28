@@ -231,4 +231,116 @@ describe("Utils", function()
       assert.equals(3, end_line)
     end)
   end)
+
+  describe("update_buffer_lines", function()
+    local Line = require("avante.ui.line")
+    local ns = vim.api.nvim_create_namespace("avante_update_buffer_lines_spec")
+    local buffers
+
+    before_each(function() buffers = {} end)
+
+    after_each(function()
+      for _, bufnr in ipairs(buffers) do
+        vim.api.nvim_buf_delete(bufnr, { force = true })
+      end
+    end)
+
+    local function new_buffer(lines)
+      local bufnr = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines or {})
+      table.insert(buffers, bufnr)
+      return bufnr
+    end
+
+    local function to_lines(texts, hl)
+      return vim.tbl_map(function(text) return Line:new({ { text, hl or "Comment" } }) end, texts)
+    end
+
+    local function contents(bufnr)
+      local marks = vim.tbl_map(
+        function(mark) return { mark[2], mark[3], mark[4].end_row, mark[4].end_col, mark[4].hl_group } end,
+        vim.api.nvim_buf_get_extmarks(bufnr, ns, 0, -1, { details = true })
+      )
+      return { lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), marks = marks }
+    end
+
+    it("rewrites the buffer from the first changed line", function()
+      local logo = { "logo" }
+      local bufnr = new_buffer(logo)
+      local old = to_lines({ "one", "two", "three" })
+      Utils.update_buffer_lines(ns, bufnr, {}, old, #logo)
+      local first_changed
+      local function on_lines(_, _, _, first) first_changed = first_changed or first end
+      vim.api.nvim_buf_attach(bufnr, false, { on_lines = on_lines })
+
+      local new = to_lines({ "one", "two", "three four", "five" })
+      Utils.update_buffer_lines(ns, bufnr, old, new, #logo)
+
+      assert.equals(3, first_changed)
+      local rewritten = new_buffer(logo)
+      Utils.update_buffer_lines(ns, rewritten, {}, new, #logo)
+      assert.same(contents(rewritten), contents(bufnr))
+    end)
+
+    it("leaves the buffer as a full rewrite would", function()
+      local cases = {
+        { to_lines({ "a", "b", "c" }), to_lines({ "a", "b", "c" }) },
+        { to_lines({ "a", "b", "c" }), to_lines({ "a", "b" }) },
+        { to_lines({ "a", "b" }), to_lines({ "a", "x", "b" }) },
+        { to_lines({ "a", "b" }), to_lines({ "a", "b" }, "String") },
+        { to_lines({ "a\nb", "c" }), to_lines({ "a\nb", "c d" }) },
+        { to_lines({ "a", "b" }), {} },
+      }
+      for _, case in ipairs(cases) do
+        local logo = { "logo 1", "logo 2" }
+        local updated = new_buffer(logo)
+        Utils.update_buffer_lines(ns, updated, {}, case[1], #logo)
+        Utils.update_buffer_lines(ns, updated, case[1], case[2], #logo)
+        local rewritten = new_buffer(logo)
+        Utils.update_buffer_lines(ns, rewritten, {}, case[2], #logo)
+        assert.same(contents(rewritten), contents(updated))
+      end
+    end)
+
+    it("applies highlights computed by a function again", function()
+      local hl = "Comment"
+      local line = Line:new({ { "a", function() return hl end } })
+      local bufnr = new_buffer()
+      Utils.update_buffer_lines(ns, bufnr, {}, { line })
+      hl = "String"
+      Utils.update_buffer_lines(ns, bufnr, { line }, { line })
+      assert.equals("String", contents(bufnr).marks[1][5])
+    end)
+
+    it("rewrites every line when the buffer does not hold the old ones", function()
+      local old = to_lines({ "a", "b" })
+      Utils.update_buffer_lines(ns, new_buffer(), {}, old)
+      -- For example, the result window was opened again with a new buffer.
+      local bufnr = new_buffer()
+      Utils.update_buffer_lines(ns, bufnr, old, to_lines({ "a", "b", "c" }))
+      assert.same({ "a", "b", "c" }, vim.api.nvim_buf_get_lines(bufnr, 0, -1, false))
+    end)
+
+    it("unbinds events where the old lines were when the lines before them change", function()
+      local events = {}
+      local button = setmetatable({}, {
+        __tostring = function() return "[ ok ]" end,
+        __index = {
+          bind_events = function(_, _, _, line_1b) table.insert(events, "bind " .. line_1b) end,
+          unbind_events = function(_, _, line_1b) table.insert(events, "unbind " .. line_1b) end,
+        },
+      })
+      local bufnr = new_buffer()
+      local old = { Line:new({ { "question" } }), button }
+      Utils.update_buffer_lines(ns, bufnr, {}, old, 0)
+      -- The logo is drawn over the first lines before the chat is written below it.
+      vim.api.nvim_buf_set_lines(bufnr, 0, 2, false, { "logo 1", "logo 2", "logo 3" })
+
+      Utils.update_buffer_lines(ns, bufnr, old, { Line:new({ { "question" } }), button }, 3, 0)
+
+      assert.same({ "bind 2", "unbind 2", "bind 5" }, events)
+      local text = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+      assert.same({ "logo 1", "logo 2", "logo 3", "question", "[ ok ]" }, text)
+    end)
+  end)
 end)

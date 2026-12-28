@@ -1453,8 +1453,15 @@ Sidebar:_get_message_lines({ctx}, {message}, {messages}, {ignore_record_prefix})
         (avante.ui.Line[])
 
 
+avante.CachedMessageLines                            *avante.CachedMessageLines*
+
+    Fields: ~
+        {lines}          (avante.ui.Line[])
+        {prev_filepath}  (string|nil)        ctx.prev_filepath after the message
+
+
                                               *avante-sidebar:get_message_lines*
-Sidebar:get_message_lines({ctx}, {message}, {messages}, {ignore_record_prefix})
+Sidebar:get_message_lines({ctx}, {message}, {messages}, {ignore_record_prefix}, {cache?})
     Get formatted conversation lines
 
     Parameters: ~
@@ -1462,6 +1469,7 @@ Sidebar:get_message_lines({ctx}, {message}, {messages}, {ignore_record_prefix})
         {message}               (avante.HistoryMessage)
         {messages}              (avante.HistoryMessage[])
         {ignore_record_prefix}  (boolean|nil)
+        {cache?}                (table<string,avante.CachedMessageLines>)  lines from the previous call
 
     Returns: ~
         (avante.ui.Line[])
@@ -3128,14 +3136,15 @@ M.update_buffer_content({bufnr}, {new_lines})
 
 
                                               *avante-utils.update_buffer_lines*
-M.update_buffer_lines({ns_id}, {bufnr}, {old_lines}, {new_lines}, {skip_line_count?})
+M.update_buffer_lines({ns_id}, {bufnr}, {old_lines}, {new_lines}, {skip_line_count?}, {old_skip_line_count?})
 
     Parameters: ~
-        {ns_id}             (number)
-        {bufnr}             (integer)
-        {old_lines}         (avante.ui.Line[])
-        {new_lines}         (avante.ui.Line[])
-        {skip_line_count?}  (integer)
+        {ns_id}                 (number)
+        {bufnr}                 (integer)
+        {old_lines}             (avante.ui.Line[])
+        {new_lines}             (avante.ui.Line[])
+        {skip_line_count?}      (integer)
+        {old_skip_line_count?}  (integer)           where old_lines start in the buffer, defaults to skip_line_count
 
 
 M.uniform_path()                                     *avante-utils.uniform_path*

@@ -1290,43 +1290,95 @@ function M.update_buffer_content(bufnr, new_lines)
   end
 end
 
+---Number of buffer lines a line takes once written: its text may contain newlines.
+---@param line avante.ui.Line
+---@return integer
+local function buffer_line_count(line)
+  local text = tostring(line)
+  if not text:find("\n", 1, true) then return 1 end
+  local _, newlines = text:gsub("\n", "")
+  return newlines + 1
+end
+
+---Whether a line already in the buffer can stay as it is: same text and highlights, no events to rebind.
+---@param old_line avante.ui.Line
+---@param new_line avante.ui.Line
+---@return boolean
+local function is_unchanged_line(old_line, new_line)
+  local Line = require("avante.ui.line")
+  if getmetatable(old_line) ~= Line or getmetatable(new_line) ~= Line then return false end
+  if old_line ~= new_line then return false end
+  -- A highlight computed by a function can change while the sections stay equal.
+  for _, section in ipairs(new_line.sections) do
+    if type(section[2]) == "function" then return false end
+  end
+  return true
+end
+
 ---@param ns_id number
 ---@param bufnr integer
 ---@param old_lines avante.ui.Line[]
 ---@param new_lines avante.ui.Line[]
 ---@param skip_line_count? integer
-function M.update_buffer_lines(ns_id, bufnr, old_lines, new_lines, skip_line_count)
+---@param old_skip_line_count? integer where old_lines start in the buffer, defaults to skip_line_count
+function M.update_buffer_lines(ns_id, bufnr, old_lines, new_lines, skip_line_count, old_skip_line_count)
   skip_line_count = skip_line_count or 0
+  old_skip_line_count = old_skip_line_count or skip_line_count
   old_lines = old_lines or {}
   new_lines = new_lines or {}
 
-  -- Unbind events from existing lines before rewriting the buffer section.
+  -- Find where each old line is in the buffer.
+  ---@type integer[]
+  local old_positions = {}
+  local old_end_0b = old_skip_line_count
   for i, old_line in ipairs(old_lines) do
+    old_positions[i] = old_end_0b
+    old_end_0b = old_end_0b + buffer_line_count(old_line)
+  end
+
+  -- While a reply streams, only the end of the conversation changes: keep the leading lines that
+  -- are unchanged and rewrite from the first one that differs. Rewrite everything when the buffer
+  -- does not hold the old lines where they were written.
+  local kept = 0
+  if old_skip_line_count == skip_line_count and old_end_0b == vim.api.nvim_buf_line_count(bufnr) then
+    local max_kept = math.min(#old_lines, #new_lines)
+    while kept < max_kept and is_unchanged_line(old_lines[kept + 1], new_lines[kept + 1]) do
+      kept = kept + 1
+    end
+  end
+  local start_0b = skip_line_count
+  if kept > 0 then start_0b = old_positions[kept + 1] or old_end_0b end
+
+  -- Unbind events from the old lines that are rewritten, where they are now.
+  for i = kept + 1, #old_lines do
+    local old_line = old_lines[i]
     if old_line and type(old_line.unbind_events) == "function" then
-      local line_1b = skip_line_count + i
-      pcall(old_line.unbind_events, old_line, bufnr, line_1b)
+      pcall(old_line.unbind_events, old_line, bufnr, old_positions[i] + 1)
     end
   end
 
-  -- Collect the text representation of each line and track their positions.
+  -- Collect the text representation of each rewritten line and track their positions.
   local cleaned_text_lines = {}
   ---@type integer[]
   local line_positions = {}
-  local current_line_0b = skip_line_count
+  local current_line_0b = start_0b
 
-  for idx, line in ipairs(new_lines) do
-    local pieces = vim.split(tostring(line), "\n")
+  for idx = kept + 1, #new_lines do
+    local pieces = vim.split(tostring(new_lines[idx]), "\n")
     line_positions[idx] = current_line_0b
     vim.list_extend(cleaned_text_lines, pieces)
     current_line_0b = current_line_0b + #pieces
   end
 
-  -- Replace the entire dynamic portion of the buffer.
-  vim.api.nvim_buf_set_lines(bufnr, skip_line_count, -1, false, cleaned_text_lines)
+  -- Replace the buffer from the first changed line. Clear the highlights there first: replacing lines
+  -- does not delete their extmarks, which would otherwise pile up in the namespace.
+  vim.api.nvim_buf_clear_namespace(bufnr, ns_id, start_0b, -1)
+  vim.api.nvim_buf_set_lines(bufnr, start_0b, -1, false, cleaned_text_lines)
 
-  -- Re-apply highlights and bind events for the new lines.
-  for i, line in ipairs(new_lines) do
-    local line_pos_0b = line_positions[i] or (skip_line_count + i - 1)
+  -- Apply highlights and bind events for the rewritten lines.
+  for i = kept + 1, #new_lines do
+    local line = new_lines[i]
+    local line_pos_0b = line_positions[i]
     if type(line.set_highlights) == "function" then line:set_highlights(ns_id, bufnr, line_pos_0b) end
     if type(line.bind_events) == "function" then
       local line_1b = line_pos_0b + 1
@@ -1335,29 +1387,6 @@ function M.update_buffer_lines(ns_id, bufnr, old_lines, new_lines, skip_line_cou
   end
 
   vim.cmd("redraw")
-  -- local diffs = get_lines_diff(old_lines, new_lines)
-  -- if #diffs == 0 then return end
-  -- for _, diff in ipairs(diffs) do
-  --   local lines = diff.content
-  --   local text_lines = vim.tbl_map(function(line) return tostring(line) end, lines)
-  --   --- remove newlines from text_lines
-  --   local cleaned_lines = {}
-  --   for _, line in ipairs(text_lines) do
-  --     local lines_ = vim.split(line, "\n")
-  --     cleaned_lines = vim.list_extend(cleaned_lines, lines_)
-  --   end
-  --   vim.api.nvim_buf_set_lines(
-  --     bufnr,
-  --     skip_line_count + diff.start_line - 1,
-  --     skip_line_count + diff.end_line - 1,
-  --     false,
-  --     cleaned_lines
-  --   )
-  --   for i, line in ipairs(lines) do
-  --     line:set_highlights(ns_id, bufnr, skip_line_count + diff.start_line + i - 2)
-  --   end
-  --   vim.cmd("redraw")
-  -- end
 end
 
 function M.uniform_path(path)

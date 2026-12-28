@@ -86,7 +86,6 @@ local FileSelector = require("avante.file_selector")
 local History = require("avante.history")
 local Render = require("avante.history.render")
 local Line = require("avante.ui.line")
-local LRUCache = require("avante.utils.lru_cache")
 
 local function setup_prompt_logger(input)
   if not Utils.is_valid_container(input) then return end
@@ -171,6 +170,7 @@ local SIDEBAR_CONTAINERS = {
 ---@field expanded_message_uuids table<string, boolean>
 ---@field tool_message_positions table<string, [integer, integer]>
 ---@field skip_line_count integer | nil
+---@field _message_lines_cache table<string, avante.CachedMessageLines> rendered finished messages
 ---@field current_tool_use_extmark_id integer | nil
 ---@field private win_size_store table<integer, {width: integer, height: integer}>
 ---@field is_in_full_view boolean
@@ -253,6 +253,7 @@ function Sidebar:new(id)
     user_request_blocks = {},
     token_count = nil,
     -- Cache-related fields
+    _message_lines_cache = {},
     _cached_history_lines = nil,
     _history_cache_invalidated = true,
     post_render = nil,
@@ -443,6 +444,7 @@ function Sidebar:close(opts)
   self:delete_containers()
 
   self.old_result_lines = {}
+  self._message_lines_cache = {}
   if opts.goto_code_win and self.code and self.code.winid and api.nvim_win_is_valid(self.code.winid) then
     fn.win_gotoid(self.code.winid)
   end
@@ -2029,16 +2031,22 @@ function Sidebar:update_content(content, opts)
 
   self:clear_state()
 
+  local old_skip_line_count = self.skip_line_count or 0
   local skip_line_count = 0
-  if self.show_logo then
-    skip_line_count = self:render_logo()
-    self.skip_line_count = skip_line_count
-  end
+  if self.show_logo then skip_line_count = self:render_logo() end
+  self.skip_line_count = skip_line_count
 
   local bufnr = self.containers.result.bufnr
   Utils.unlock_buf(bufnr)
 
-  Utils.update_buffer_lines(RESULT_BUF_HL_NAMESPACE, bufnr, self.old_result_lines, history_lines, skip_line_count)
+  Utils.update_buffer_lines(
+    RESULT_BUF_HL_NAMESPACE,
+    bufnr,
+    self.old_result_lines,
+    history_lines,
+    skip_line_count,
+    old_skip_line_count
+  )
 
   self.old_result_lines = history_lines
 
@@ -2208,16 +2216,18 @@ function Sidebar:_get_message_lines(ctx, message, messages, ignore_record_prefix
   return lines
 end
 
----@type avante.LRUCache<string, avante.ui.Line[]>
-local _message_to_lines_lru_cache = LRUCache:new(100)
+---@class avante.CachedMessageLines
+---@field lines avante.ui.Line[]
+---@field prev_filepath string | nil ctx.prev_filepath after the message
 
 ---Get formatted conversation lines
 ---@param ctx table
 ---@param message avante.HistoryMessage
 ---@param messages avante.HistoryMessage[]
 ---@param ignore_record_prefix boolean | nil
+---@param cache? table<string, avante.CachedMessageLines> lines from the previous call
 ---@return avante.ui.Line[]
-function Sidebar:get_message_lines(ctx, message, messages, ignore_record_prefix)
+function Sidebar:get_message_lines(ctx, message, messages, ignore_record_prefix, cache)
   if message.is_usage_summary and not Config.behaviour.show_token_usage then return {} end
   local expanded = self.expanded_message_uuids[message.uuid]
   if message.state == "generating" or message.is_calling then
@@ -2258,16 +2268,27 @@ function Sidebar:get_message_lines(ctx, message, messages, ignore_record_prefix)
     .. tostring(text_len)
     .. ":"
     .. tostring(expanded == true)
+    .. ":"
+    .. tostring(ignore_record_prefix == true)
+    .. ":"
+    .. (ctx.prev_filepath or "")
   local cacheable = message.message.role ~= "assistant" or not History.Helpers.is_tool_use_message(message)
-  local cached_lines = cacheable and _message_to_lines_lru_cache:get(cache_key)
-  if cached_lines then return cached_lines end
-  local lines = self:_get_message_lines(ctx, message, messages, ignore_record_prefix)
-  --- trim suffix empty lines
-  while #lines > 0 and tostring(lines[#lines]) == "" do
-    table.remove(lines)
+  ---@type avante.CachedMessageLines?
+  local cached
+  if cacheable and cache then cached = cache[cache_key] end
+  if cached then
+    -- Rendering a reply sets the file path that the next one's SEARCH/REPLACE blocks fall back to.
+    ctx.prev_filepath = cached.prev_filepath
+  else
+    local lines = self:_get_message_lines(ctx, message, messages, ignore_record_prefix)
+    --- trim suffix empty lines
+    while #lines > 0 and tostring(lines[#lines]) == "" do
+      table.remove(lines)
+    end
+    cached = { lines = lines, prev_filepath = ctx.prev_filepath }
   end
-  if cacheable then _message_to_lines_lru_cache:set(cache_key, lines) end
-  return lines
+  if cacheable then self._message_lines_cache[cache_key] = cached end
+  return cached.lines
 end
 
 ---@param history avante.ChatHistory
@@ -2278,6 +2299,10 @@ end
 function Sidebar:get_history_lines(history, ignore_record_prefix)
   local history_messages = History.get_history_messages(history)
   local ctx = {}
+  -- Every call renders the messages in order, so reuse the lines of the previous call and keep
+  -- only the ones of this one: the cache follows the chat instead of evicting it.
+  local cache = self._message_lines_cache or {}
+  self._message_lines_cache = {}
   ---@type avante.ui.Line[]
   local res = {}
   ---@type table<string, [integer, integer]>
@@ -2286,7 +2311,7 @@ function Sidebar:get_history_lines(history, ignore_record_prefix)
   local user_request_blocks = {}
   local is_first_user_submission = true
   for _, message in ipairs(history_messages) do
-    local lines = self:get_message_lines(ctx, message, history_messages, ignore_record_prefix)
+    local lines = self:get_message_lines(ctx, message, history_messages, ignore_record_prefix, cache)
     if #lines == 0 then goto continue end
     if message.is_user_submission then
       if not is_first_user_submission then

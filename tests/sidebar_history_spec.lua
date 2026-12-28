@@ -73,6 +73,48 @@ describe("Sidebar request history", function()
     end
   end)
 
+  it("reuses the lines of every finished message on the next render", function()
+    local sidebar = setmetatable({
+      containers = { result = { bufnr = bufnr } },
+      expanded_message_uuids = {},
+    }, { __index = Sidebar })
+    local messages = {}
+    for i = 1, 150 do
+      table.insert(messages, HistoryMessage:new(i % 2 == 1 and "user" or "assistant", "message " .. i))
+    end
+    local rendered = 0
+    sidebar._get_message_lines = function(...)
+      rendered = rendered + 1
+      return Sidebar._get_message_lines(...)
+    end
+
+    local first = vim.tbl_map(tostring, (sidebar:get_history_lines({ messages = messages })))
+    assert.equals(150, rendered)
+    rendered = 0
+    assert.same(first, vim.tbl_map(tostring, (sidebar:get_history_lines({ messages = messages }))))
+    assert.equals(0, rendered)
+
+    -- Only the messages of the last render stay cached.
+    sidebar:get_history_lines({ messages = { HistoryMessage:new("user", "another chat") } })
+    assert.equals(1, vim.tbl_count(sidebar._message_lines_cache))
+  end)
+
+  it("keeps the file path that a reused reply passes on to the next one", function()
+    local sidebar = setmetatable({
+      containers = { result = { bufnr = bufnr } },
+      expanded_message_uuids = {},
+    }, { __index = Sidebar })
+    local first = HistoryMessage:new("assistant", "Editing it.\n<FILEPATH>src/example.lua</FILEPATH>")
+    local second = HistoryMessage:new("assistant", "Then:\n<SEARCH>\nold\n</SEARCH>\n<REPLACE>\nnew\n</REPLACE>")
+
+    sidebar:get_history_lines({ messages = { first } })
+    for _ = 1, 2 do
+      local lines = vim.tbl_map(tostring, (sidebar:get_history_lines({ messages = { first, second } })))
+      local paths = vim.tbl_filter(function(line) return line == "Filepath: src/example.lua" end, lines)
+      assert.equals(2, #paths)
+    end
+  end)
+
   it("rejects direct new-chat calls while generating", function()
     local sidebar = setmetatable({
       is_generating = true,
