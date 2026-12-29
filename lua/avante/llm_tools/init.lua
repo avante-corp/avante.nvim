@@ -625,12 +625,12 @@ function M.resolve_deferred_tools(tools, session_ctx)
       fields = { { name = "query", type = "string", description = "A keyword or tool name" } },
     },
     returns = { { name = "tools", type = "string", description = "Names of matching tools" } },
-    ---@param input { query: string }
-    ---@param opts AvanteLLMToolFuncOpts
+    ---@type AvanteLLMToolFunc<{ query: string }>
     func = function(input, opts)
       local query = type(input.query) == "string" and vim.trim(input.query):lower() or ""
       if query == "" then return nil, "Provide a non-empty search keyword" end
 
+      ---@type string[]
       local matches = {}
       for _, tool in ipairs(deferred) do
         local description = tool.get_description and tool.get_description() or tool.description or ""
