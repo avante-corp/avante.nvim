@@ -852,6 +852,27 @@ Here's a complete blink.cmp configuration example with all Avante sources:
 You can integrate MCP functionality for Avante through `mcphub.nvim`.
 For detailed documentation, please refer to [mcphub.nvim](https://ravitemer.github.io/mcphub.nvim/extensions/avante.html).
 
+To defer the server catalog, put it in the tool description and omit the
+`get_active_servers_prompt()` call from `system_prompt`. This example registers
+only the MCP tool caller. Avante sends its schema and catalog after a matching
+`tool_search` call for the rest of that turn.
+
+```lua
+require("avante").setup({
+  custom_tools = function()
+    local call = require("mcphub.extensions.avante").mcp_tool()
+    return {
+      vim.tbl_extend("force", call, {
+        defer_loading = true,
+        get_description = function()
+          local hub = require("mcphub").get_hub_instance()
+          return call.description .. "\n" .. (hub and hub:get_active_servers_prompt() or "")
+        end,
+      }),
+    }
+  end,
+})
+```
 
 ### 3rd party plugins
 

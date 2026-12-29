@@ -397,6 +397,7 @@ vim.g.avante_login = vim.g.avante_login
 ---@field on_tool_log? fun(tool_id: string, tool_name: string, log: string, state: AvanteLLMToolUseState): nil
 ---@field get_history_messages? fun(opts?: {all?: boolean}): avante.HistoryMessage[]
 ---@field user_reminder_count? integer
+---@field discovered_tools? table<string, boolean>
 ---@field attempt_completion_is_called? boolean
 ---@field prev_streaming_diff_timestamp_map? table<string, number>
 ---@field streaming_diff_lines_count_history? table<string, integer>
@@ -451,6 +452,7 @@ vim.g.avante_login = vim.g.avante_login
 ---@field enabled? fun(opts: { user_input: string, history_messages: AvanteLLMMessage[] }): boolean
 ---@field on_render? avante.LLMToolOnRender
 ---@field support_streaming? boolean
+---@field defer_loading? boolean Only send this tool after a matching tool_search call.
 
 ---@class AvanteLLMToolPublic : AvanteLLMTool
 ---@field func AvanteLLMToolFunc

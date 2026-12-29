@@ -159,6 +159,87 @@ describe("generate_prompts", function()
     assert.are.same(result.tools[1].name, "test_tool")
   end)
 
+  describe("deferred tools", function()
+    local LLMTools = require("avante.llm_tools")
+
+    local function deferred(name)
+      return {
+        name = name,
+        defer_loading = true,
+        param = { type = "table", fields = {} },
+        returns = {},
+        func = function() return "called " .. name end,
+      }
+    end
+
+    local function names_of(tools)
+      return vim.tbl_map(function(tool) return tool.name end, tools)
+    end
+
+    local function search(tools, opts, query)
+      return LLMTools.process_tool_use(tools, { name = "tool_search", input = { query = query } }, {
+        session_ctx = opts.session_ctx,
+      })
+    end
+
+    it("keeps deferred tools out of the provider payload until discovered in this turn", function()
+      local eager = deferred("eager")
+      eager.defer_loading = nil
+      local issues = deferred("github_issues")
+      issues.get_description = function() return "List project tickets" end
+      local opts = { tools = { eager, issues }, prompt_opts = { tools = { deferred("calendar") } } }
+
+      local first = llm.generate_prompts(opts).tools
+      local definitions = RigClient.tool_definitions(first)
+      assert.same({ "eager", "tool_search" }, names_of(definitions))
+      assert.same({ "query" }, definitions[2].parameters.required)
+      assert.is_nil(LLMTools.process_tool_use(first, { name = "github_issues" }, { session_ctx = opts.session_ctx }))
+      assert.matches("github_issues", search(first, opts, " TICKETS "))
+
+      local next_tools = llm.generate_prompts(opts).tools
+      assert.same({ "eager", "github_issues", "tool_search" }, names_of(next_tools))
+      local result = LLMTools.process_tool_use(
+        next_tools,
+        { name = "github_issues" },
+        { session_ctx = opts.session_ctx }
+      )
+      assert.equals("called github_issues", result)
+      assert.matches("calendar", search(next_tools, opts, "cal"))
+      assert.same({ "eager", "github_issues", "calendar" }, names_of(llm.generate_prompts(opts).tools))
+      assert.same({ "eager", "tool_search" }, names_of(llm.generate_prompts({ tools = opts.tools }).tools))
+    end)
+
+    it("treats searches for deferred tools as literal keywords and bounds broad matches", function()
+      local opts = { tools = {} }
+      for i = 1, 7 do
+        table.insert(opts.tools, deferred("example_" .. i))
+      end
+      local first = llm.generate_prompts(opts).tools
+      assert.is_nil(search(first, opts, "  "))
+      assert.matches("No matching", search(first, opts, ".*"))
+      assert.same({ "tool_search" }, names_of(llm.generate_prompts(opts).tools))
+      search(first, opts, "example")
+      local names = names_of(llm.generate_prompts(opts).tools)
+      assert.same({ "example_1", "example_2", "example_3", "example_4", "example_5", "tool_search" }, names)
+    end)
+
+    it("keeps deferred tools available when tool_search is disabled", function()
+      local disabled = Config.disabled_tools
+      Config.disabled_tools = { "tool_search" }
+      local opts = { tools = { deferred("calendar") } }
+      local tools = llm.generate_prompts(opts).tools
+      Config.disabled_tools = disabled
+      assert.same(opts.tools, tools)
+    end)
+
+    it("preserves an existing tool_search alongside deferred tools", function()
+      local custom = deferred("tool_search")
+      custom.defer_loading = nil
+      local opts = { tools = { deferred("calendar"), custom } }
+      assert.same(opts.tools, llm.generate_prompts(opts).tools)
+    end)
+  end)
+
   it("uses local compaction for Responses and Chat routes", function()
     local history_messages = {
       { message = { role = "user", content = "old context" } },

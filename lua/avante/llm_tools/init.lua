@@ -47,7 +47,11 @@
 ---@brief ]]
 ---@mod avante-custom-tools Custom tools
 ---@brief [[
----Custom tools can run shell commands, scripts, or Lua functions
+---Custom tools can run shell commands, scripts, or Lua functions.
+---Set `defer_loading = true` on a tool to omit its schema from the initial
+---request. The model can call `tool_search` with a keyword to load up to five
+---matching tools for the rest of the current turn. If `tool_search` is disabled
+---or already defined, all tools are included as usual.
 ---
 --->lua
 ---   vim.g.avante = {
@@ -590,6 +594,63 @@ function M.get_tools(user_input, history_messages)
       end
     )
     :totable()
+end
+
+---Build the next provider tool list without changing the caller's catalog.
+---@param tools AvanteLLMTool[]
+---@param session_ctx? avante.SessionContext
+---@return AvanteLLMTool[]
+function M.resolve_deferred_tools(tools, session_ctx)
+  -- Keep eager loading if search is disabled or a custom tool owns the name.
+  if vim.tbl_contains(Config.disabled_tools, "tool_search") then return tools end
+  local discovered = session_ctx and session_ctx.discovered_tools or {}
+  ---@type AvanteLLMTool[], AvanteLLMTool[]
+  local visible, deferred = {}, {}
+  for _, tool in ipairs(tools) do
+    if tool.name == "tool_search" then return tools end
+    if tool.defer_loading and not discovered[tool.name] then
+      table.insert(deferred, tool)
+    else
+      table.insert(visible, tool)
+    end
+  end
+  if #deferred == 0 then return tools end
+
+  ---@type AvanteLLMTool
+  local search = {
+    name = "tool_search",
+    description = "Search additional tools by keyword in the name or description. Up to five matches become available on the next step.",
+    param = {
+      type = "table",
+      fields = { { name = "query", type = "string", description = "A keyword or tool name" } },
+    },
+    returns = { { name = "tools", type = "string", description = "Names of matching tools" } },
+    ---@type AvanteLLMToolFunc<{ query: string }>
+    func = function(input, opts)
+      local query = type(input.query) == "string" and vim.trim(input.query):lower() or ""
+      if query == "" then return nil, "Provide a non-empty search keyword" end
+
+      ---@type string[]
+      local matches = {}
+      for _, tool in ipairs(deferred) do
+        local description = tool.get_description and tool.get_description() or tool.description or ""
+        if tool.name:lower():find(query, 1, true) or description:lower():find(query, 1, true) then
+          table.insert(matches, tool.name)
+          if #matches == 5 then break end
+        end
+      end
+      if #matches == 0 then return "No matching tools found. Try another keyword." end
+
+      local ctx = opts.session_ctx
+      ctx.discovered_tools = ctx.discovered_tools or {}
+      for _, name in ipairs(matches) do
+        ctx.discovered_tools[name] = true
+      end
+      return table.concat(matches, ", ")
+    end,
+  }
+  table.insert(visible, search)
+  return visible
 end
 
 ---@brief Get all active tools' names
