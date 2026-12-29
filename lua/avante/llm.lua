@@ -333,6 +333,7 @@ function M.generate_prompts(opts)
   local resolved_api_route = opts.session_ctx and opts.session_ctx.resolved_api_route or nil
   local use_file_paths = false
   if not is_acp_provider then
+    tools = LLMTools.resolve_deferred_tools(tools, opts.session_ctx)
     local provider = opts.provider or Providers[Config.provider]
     model_name = provider.model or "unknown"
     if resolved_api_route == nil then resolved_api_route = Providers.resolve_api_route(provider, opts.prompt_opts) end
