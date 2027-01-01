@@ -661,6 +661,15 @@ M._defaults = {
       context_window = 1048576,
       api_key_name = "NODECODE_API_KEY",
     },
+    protoface = {
+      __inherited_from = "openai",
+      use_response_api = false,
+      support_previous_response_id = false,
+      endpoint = "https://llm.protoface.com/v1",
+      model = "deepseek/deepseek-v4.1-flash-1214",
+      context_window = 1048576,
+      api_key_name = "PROTOFACE_API_KEY",
+    },
     -- Rapid-MLX local server on Apple Silicon (`rapid-mlx serve <model> --port 8000`); no API key required.
     ["rapid-mlx"] = {
       __inherited_from = "openai",
