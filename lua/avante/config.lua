@@ -574,6 +574,14 @@ M._defaults = {
       endpoint = "http://127.0.0.1:11434",
       extra_request_body = {},
     },
+    infron = {
+      __inherited_from = "openai",
+      use_response_api = false,
+      support_previous_response_id = false,
+      endpoint = "https://llm.onerouter.pro/v1",
+      api_key_name = "INFRON_API_KEY",
+      model = "openai/gpt-4o-mini",
+    },
     openrouter = {
       __inherited_from = "openai",
       use_response_api = false,

@@ -219,6 +219,16 @@ describe("providers", function()
     end
   end)
 
+  it("uses Infron's chat endpoint and key while inheriting OpenAI", function()
+    local provider = require("avante.providers").infron
+    assert.same("openai", provider._protocol)
+    assert.same("https://llm.onerouter.pro/v1", provider.endpoint)
+    assert.same("INFRON_API_KEY", provider.api_key_name)
+    assert.same("openai/gpt-4o-mini", provider.model)
+    assert.is_false(provider.use_response_api)
+    assert.is_false(provider.support_previous_response_id)
+  end)
+
   it("propagates OpenAI configuration through dialect providers with child overrides", function()
     Config.override({
       providers = {

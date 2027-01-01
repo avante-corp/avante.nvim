@@ -32,6 +32,25 @@ describe("OpenAI model query errors", function()
     report:revert()
   end)
 
+  it("limits Infron discovery to active chat models without filtering other providers", function()
+    local chat = { id = "openai/gpt-4o-mini", category_type = "LLM", supported_endpoint_types = { "openai" } }
+    local data = {
+      chat,
+      vim.tbl_extend("force", chat, { id = "retired", deprecated = true }),
+      vim.tbl_extend("force", chat, { id = "preview", is_display_only = true }),
+      vim.tbl_extend("force", chat, { id = "image", category_type = "Image" }),
+      { id = "other", category_type = "LLM", supported_endpoint_types = { "anthropic" } },
+      { id = "unknown" },
+    }
+    request.returns({ status = 200, body = vim.json.encode({ data = data }) })
+    local list = require("avante.providers.openai").list_models
+    local conf = { _name = "infron", endpoint = "https://llm.onerouter.pro/v1", api_key_name = "" }
+    local models = list(conf)
+    assert.same(1, #models)
+    assert.same(chat.id, models[1].id)
+    assert.same(#data, #list({ endpoint = "https://example.com/v1", api_key_name = "" }))
+  end)
+
   it("includes HTTP status for empty and nonempty error responses", function()
     for _, response in ipairs({ { status = 302, body = "" }, { status = 403, body = "forbidden" } }) do
       request.returns(response)
