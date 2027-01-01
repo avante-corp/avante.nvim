@@ -94,7 +94,15 @@ function M:list_models(timeout)
     :filter(
       ---@param model table|string|number|boolean|userdata
       ---@return boolean
-      function(model) return type(model) == "table" and type(model.id) == "string" end
+      function(model)
+        if type(model) ~= "table" or type(model.id) ~= "string" then return false end
+        if self._name ~= "infron" then return true end
+        return model.category_type == "LLM"
+          and not model.deprecated
+          and not model.is_display_only
+          and type(model.supported_endpoint_types) == "table"
+          and vim.tbl_contains(model.supported_endpoint_types, "openai")
+      end
     )
     :map(
       ---@param model {id: string, created?: integer, owned_by?: string}
