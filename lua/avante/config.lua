@@ -483,6 +483,10 @@ M._defaults = {
       command = "rovo",
       args = { "acp" },
     },
+    ["ezcode"] = {
+      command = "ez",
+      args = { "acp" },
+    },
   },
   providers = {
     ---@type AvanteSupportedProvider
